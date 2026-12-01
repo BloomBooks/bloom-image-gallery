@@ -10,6 +10,7 @@ import {
   IImage,
   ISearchReport,
   ISearchResult,
+  searchWithOneRetryWhenBusy,
 } from "./search-providers/imageProvider";
 import { SearchBar } from "./SearchBar";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
@@ -43,6 +44,11 @@ export const ImageSearch: React.FunctionComponent<{
   // used for paging
   const [previousSearchTerm, setPreviousSearchTerm] = React.useState("");
   const [previousLanguage, setPreviousLanguage] = React.useState(props.lang);
+
+  // Seconds left before asking a busy source again; undefined when not waiting.
+  const [busySecondsLeft, setBusySecondsLeft] = React.useState<number>();
+  const busyTimer = React.useRef<ReturnType<typeof setInterval>>();
+  useEffect(() => () => clearInterval(busyTimer.current), []);
 
   const isOnline = useOnlineStatus();
   // A local collection can fail to answer too, but that is not about the internet.
@@ -80,14 +86,45 @@ export const ImageSearch: React.FunctionComponent<{
     }
   }
 
+  // Counts down the wait a busy source asked for, showing it to the user, and resolves when it
+  // is over. Starting another countdown abandons this one, whose search then never resumes.
+  function countDownBusyWait(seconds: number): Promise<void> {
+    clearInterval(busyTimer.current);
+    return new Promise((resolve) => {
+      let left = seconds;
+      setBusySecondsLeft(left);
+      busyTimer.current = setInterval(() => {
+        left -= 1;
+        if (left > 0) {
+          setBusySecondsLeft(left);
+          return;
+        }
+        clearInterval(busyTimer.current);
+        setBusySecondsLeft(undefined);
+        resolve();
+      }, 1000);
+    });
+  }
+
+  // Gets one page of results, asking a busy source once more after the wait it asked for.
+  function searchPage(
+    term: string,
+    pageZeroIndexed: number,
+    language: string
+  ): Promise<ISearchResult> {
+    return searchWithOneRetryWhenBusy(
+      () => props.provider.search(term, pageZeroIndexed, language),
+      countDownBusyWait
+    );
+  }
+
   function searchForImages(term: string, language: string): void {
     setIsLoading(true);
     setSearchCount((count) => count + 1);
     setLastRetrievedPageZeroIndexed(0);
     // Clear existing results immediately for new searches
     setSearchResult(undefined);
-    props.provider
-      .search(term, 0, language)
+    searchPage(term, 0, language)
       .then((result: ISearchResult) => {
         props.handleSelection(undefined);
         setSearchResult({ ...result, images: withProviderId(result.images) });
@@ -122,8 +159,7 @@ export const ImageSearch: React.FunctionComponent<{
       const nextPage = lastRetrievedPageZeroIndexed + 1;
       setIsLoading(true);
       // Don't clear existing results while loading more
-      props.provider
-        .search(previousSearchTerm, nextPage, previousLanguage)
+      searchPage(previousSearchTerm, nextPage, previousLanguage)
         .then((result: ISearchResult) => {
           setSearchResult({
             images: [...searchResult.images, ...withProviderId(result.images)],
@@ -229,6 +265,11 @@ export const ImageSearch: React.FunctionComponent<{
         {!props.provider.local && !isOnline && !isOfflineFailure && (
           <Alert severity="warning" sx={{ marginTop: 2 }}>
             {l10n("ImageLibrary.ComputerSeemsOffline", "This computer seems to be offline. Searching {0} needs an internet connection.", props.provider.label)}
+          </Alert>
+        )}
+        {busySecondsLeft !== undefined && (
+          <Alert severity="info" sx={{ marginTop: 2 }}>
+            {l10n("ImageLibrary.SourceBusy", "{0} is busy. Trying again in {1} seconds…", props.provider.label, `${busySecondsLeft}`)}
           </Alert>
         )}
         {searchResult?.totalImages !== undefined && (

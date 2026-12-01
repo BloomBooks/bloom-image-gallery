@@ -1,5 +1,7 @@
-import { describe, it, expect } from "vitest";
-import { scaledToFit } from "./PixabayProvider";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import axios, { AxiosError, AxiosHeaders } from "axios";
+import { Pixabay, scaledToFit } from "./PixabayProvider";
+import { PixabayMetadataProvider } from "../metadata-providers/Pixabay-metadata-provider";
 
 describe("scaledToFit", () => {
   it("scales a landscape image so its width is the maximum", () => {
@@ -12,5 +14,168 @@ describe("scaledToFit", () => {
 
   it("leaves an image that already fits alone", () => {
     expect(scaledToFit(800, 600, 1280)).toEqual({ width: 800, height: 600 });
+  });
+});
+
+const kGateway = "https://api.bloomlibrary.org/v1/gateway/pixabay";
+
+// A stand-in for the browser's localStorage, which the node test environment lacks.
+function fakeLocalStorage(): Storage {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+    clear: () => items.clear(),
+    key: (index: number) => [...items.keys()][index] ?? null,
+    get length() {
+      return items.size;
+    },
+  };
+}
+
+// An axios error carrying the HTTP status and JSON body a server answered with.
+function answeredError(status: number, data: unknown): AxiosError {
+  const error = new AxiosError(`Request failed with status code ${status}`);
+  error.response = {
+    status,
+    statusText: "",
+    data,
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+  };
+  return error;
+}
+
+// The query parameters of the URL the provider last asked axios for.
+function requestedUrl(get: ReturnType<typeof vi.spyOn>): URL {
+  return new URL(get.mock.calls.at(-1)![0] as string);
+}
+
+describe("Pixabay search", () => {
+  let get: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", fakeLocalStorage());
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    get = vi
+      .spyOn(axios, "get")
+      .mockResolvedValue({ data: { totalHits: 0, hits: [] } });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("is ready without a key and searches through the gateway, sending the language", async () => {
+    const pixabay = new Pixabay();
+    expect(pixabay.isReady).toBe(true);
+    await pixabay.search("red bus", 1, "fr");
+    const url = requestedUrl(get);
+    expect(`${url.origin}${url.pathname}`).toBe(kGateway);
+    expect(url.searchParams.get("q")).toBe("red bus");
+    expect(url.searchParams.get("page")).toBe("2");
+    expect(url.searchParams.get("lang")).toBe("fr");
+    expect(url.searchParams.has("key")).toBe(false);
+  });
+
+  it("uses the gateway the host names", async () => {
+    await new Pixabay({
+      gatewayBaseUrl: "https://staging-api.bloomlibrary.org/v1/gateway",
+    }).search("cat", 0, "en");
+    expect(requestedUrl(get).href).toMatch(
+      /^https:\/\/staging-api\.bloomlibrary\.org\/v1\/gateway\/pixabay\?/
+    );
+  });
+
+  it("calls Pixabay directly with the user's own key", async () => {
+    await new Pixabay({ initialKey: "my-key" }).search("cat", 0, "de");
+    const url = requestedUrl(get);
+    expect(url.origin).toBe("https://pixabay.com");
+    expect(url.searchParams.get("key")).toBe("my-key");
+    expect(url.searchParams.get("lang")).toBe("de");
+    expect(url.searchParams.get("safesearch")).toBe("true");
+  });
+
+  it("goes back to the gateway when the user clears their key", async () => {
+    const pixabay = new Pixabay({ initialKey: "my-key" });
+    localStorage.setItem("pixabayApiKey", "");
+    expect(pixabay.isReady).toBe(true);
+    await pixabay.search("cat", 0, "en");
+    expect(requestedUrl(get).href.startsWith(kGateway)).toBe(true);
+  });
+
+  it("leaves out a language Pixabay does not know when calling it directly", async () => {
+    await new Pixabay({ initialKey: "my-key" }).search("cat", 0, "tpi");
+    expect(requestedUrl(get).searchParams.has("lang")).toBe(false);
+  });
+
+  it("reports the wait when the gateway says Pixabay is busy", async () => {
+    get.mockRejectedValue(
+      answeredError(429, { code: "busy", retryAfterSeconds: 12 })
+    );
+    const result = await new Pixabay().search("cat", 0, "en");
+    expect(result.retryAfterSeconds).toBe(12);
+    expect(result.images).toEqual([]);
+  });
+
+  it("treats an unknown error code as unavailable, with no wait", async () => {
+    get.mockRejectedValue(answeredError(503, { code: "somethingNew" }));
+    const result = await new Pixabay().search("cat", 0, "en");
+    expect(result.retryAfterSeconds).toBeUndefined();
+    expect(result.error).toBeTruthy();
+    expect(result.offline).toBe(false);
+  });
+
+  it("treats a response the browser could not read as offline", async () => {
+    // Cloudflare's own errors carry no CORS headers, so they arrive with no response.
+    get.mockRejectedValue(new AxiosError("Network Error", "ERR_NETWORK"));
+    const result = await new Pixabay().search("cat", 0, "en");
+    expect(result.retryAfterSeconds).toBeUndefined();
+    expect(result.offline).toBe(true);
+  });
+});
+
+describe("Pixabay pasted-link lookup", () => {
+  let get: ReturnType<typeof vi.spyOn>;
+  const pageUrl = "https://pixabay.com/illustrations/bus-8142339/";
+  const imageUrl = "https://pixabay.com/images/download/bus-8142339_640.jpg";
+
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", fakeLocalStorage());
+    get = vi.spyOn(axios, "get").mockResolvedValue({
+      data: {
+        hits: [
+          { webformatWidth: 640, webformatHeight: 480, size: 1000, user: "ann" },
+        ],
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("looks the image up through the gateway when there is no key", async () => {
+    const image = await new PixabayMetadataProvider().getMetadata(
+      pageUrl,
+      imageUrl
+    );
+    const url = requestedUrl(get);
+    expect(`${url.origin}${url.pathname}`).toBe(kGateway);
+    expect(url.searchParams.get("id")).toBe("8142339");
+    expect(url.searchParams.has("key")).toBe(false);
+    expect(image?.credits).toContain("ann");
+  });
+
+  it("looks the image up directly with the user's own key", async () => {
+    localStorage.setItem("pixabayApiKey", "my-key");
+    await new PixabayMetadataProvider().getMetadata(pageUrl, imageUrl);
+    const url = requestedUrl(get);
+    expect(url.origin).toBe("https://pixabay.com");
+    expect(url.searchParams.get("key")).toBe("my-key");
+    expect(url.searchParams.get("id")).toBe("8142339");
   });
 });

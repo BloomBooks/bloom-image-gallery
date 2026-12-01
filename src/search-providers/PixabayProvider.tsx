@@ -23,6 +23,55 @@ import { interpolateJsx, useL10n } from "../localization";
 // approved for full API access.
 const kLargeImageMaxDimension = 1280;
 
+// Bloom's API gateway, which holds a Bloom-owned Pixabay key so that users need none of their
+// own. A host can point the gallery at another copy (Bloom uses this for staging).
+export const kDefaultGatewayBaseUrl = "https://api.bloomlibrary.org/v1/gateway";
+
+// The language codes Pixabay's API accepts (https://pixabay.com/api/docs/). The gateway checks
+// the language itself; this list is only for the user's own key, when we call Pixabay directly.
+const kPixabayLanguages = new Set(
+  "cs da de en es fr id it hu nl no pl pt ro sk fi sv tr vi th bg ru el ja ko zh".split(" ")
+);
+
+// The URL for a Pixabay API request. With the user's own key we call Pixabay directly, as
+// Bloom always did; without one we go through Bloom's gateway, which adds the key, safe search
+// and page size, and passes back Pixabay's JSON unchanged.
+export function pixabayRequestUrl(
+  params: Record<string, string>,
+  ownKey: string | null,
+  gatewayBaseUrl: string
+): string {
+  if (!ownKey) {
+    return `${gatewayBaseUrl}/pixabay?${new URLSearchParams(params)}`;
+  }
+  const direct: Record<string, string> = { key: ownKey, ...params };
+  if (direct.lang && !kPixabayLanguages.has(direct.lang)) delete direct.lang;
+  if (direct.q !== undefined) {
+    direct.safesearch = "true";
+    direct.per_page = "20";
+  }
+  return `https://pixabay.com/api/?${new URLSearchParams(direct)}`;
+}
+
+// When a failed request is the gateway saying Pixabay is busy, how many seconds it asked us to
+// wait; otherwise undefined. The gateway answers errors with JSON { code, retryAfterSeconds? }.
+// Any code other than "busy" (badRequest, unavailable, or one added later) is not a reason to
+// wait, so the caller treats it as Pixabay being unavailable.
+export function busyRetryAfterSeconds(error: unknown): number | undefined {
+  if (!axios.isAxiosError(error)) return undefined;
+  const data = error.response?.data as
+    | { code?: string; retryAfterSeconds?: number }
+    | undefined;
+  if (data?.code !== "busy" || typeof data.retryAfterSeconds !== "number")
+    return undefined;
+  return Math.max(1, Math.ceil(data.retryAfterSeconds));
+}
+
+// The Pixabay key the user entered (or the host supplied), or null when there is none.
+export function ownPixabayKey(): string | null {
+  return localStorage.getItem("pixabayApiKey") || null;
+}
+
 // The size Pixabay serves an image at when it scales it so neither side exceeds
 // maxDimension. It never enlarges a smaller image.
 export function scaledToFit(
@@ -43,12 +92,16 @@ export class Pixabay implements ISearchProvider {
   public logo = logo;
   private totalHits: number = 0;
   onReadyStateChange?: () => void;
-  private readonly initialKey?: string;
   private readonly onKeyChange?: (key: string) => void;
+  private readonly gatewayBaseUrl: string;
 
-  constructor(options?: { initialKey?: string; onKeyChange?: (key: string) => void }) {
-    this.initialKey = options?.initialKey;
+  constructor(options?: {
+    initialKey?: string;
+    onKeyChange?: (key: string) => void;
+    gatewayBaseUrl?: string;
+  }) {
     this.onKeyChange = options?.onKeyChange;
+    this.gatewayBaseUrl = options?.gatewayBaseUrl ?? kDefaultGatewayBaseUrl;
     // Seed localStorage from the host-provided key only if it was never set (null).
     // If the user explicitly cleared it (empty string), respect that choice.
     if (options?.initialKey && localStorage.getItem("pixabayApiKey") === null) {
@@ -56,42 +109,27 @@ export class Pixabay implements ISearchProvider {
     }
   }
 
-  get isReady(): boolean {
-    const stored = localStorage.getItem("pixabayApiKey");
-    // null  = never set → fall back to host-provided key
-    // ""    = deliberately cleared by user → treat as not ready
-    return stored === null ? !!this.initialKey : !!stored;
-  }
+  // Pixabay needs no key of the user's own: without one, searches go through Bloom's gateway.
+  public readonly isReady = true;
 
   public async search(
     searchTerm: string,
     pageZeroIndexed: number,
     language: string
   ): Promise<ISearchResult> {
-    const key = localStorage.getItem("pixabayApiKey");
-    if (!key) {
-      return {
-        images: [],
-        // Not translated: not worth it for an error condition we never expect the user to see.
-        error: "Could not get a Pixabay API key",
-      };
-    }
-
     const perPage = 20;
     // Check if we've already received all available results
     if (this.totalHits > 0 && pageZeroIndexed * perPage >= this.totalHits) {
       return { images: [] };
     }
 
-    const term = encodeURIComponent(searchTerm);
-    const imageType = "illustration";
     try {
       const response = await axios.get<PixabayResponse>(
-        `https://pixabay.com/api/?` +
-          `key=${key}` +
-          `&safesearch=true&q=${term}` +
-          `&page=${pageZeroIndexed + 1}&per_page=${perPage}`
-        //+ `&image_type=${imageType}`
+        pixabayRequestUrl(
+          { q: searchTerm, page: `${pageZeroIndexed + 1}`, lang: language },
+          ownPixabayKey(),
+          this.gatewayBaseUrl
+        )
       );
 
       // Store the total hits for pagination
@@ -131,6 +169,14 @@ export class Pixabay implements ISearchProvider {
       };
     } catch (error) {
       console.error("Pixabay search failed:", error);
+      const retryAfterSeconds = busyRetryAfterSeconds(error);
+      if (retryAfterSeconds !== undefined) {
+        return {
+          images: [],
+          error: `Pixabay is busy: ${error}`,
+          retryAfterSeconds,
+        };
+      }
       return failedSearch("Pixabay", error);
     }
   }
@@ -149,7 +195,7 @@ export class Pixabay implements ISearchProvider {
         </ProviderSummary>
         {!apiKey && (
           <Alert severity="info" sx={{ marginBottom: 2 }}>
-            {l10n("ImageLibrary.PixabayApiKeyInstructions", "To use Pixabay, you need an API key:")}
+            {l10n("ImageLibrary.PixabayOwnApiKeyInstructions", "You can search Pixabay without an API key. If you would rather use your own key:")}
             <ol>
               <li>
                 {interpolateJsx(

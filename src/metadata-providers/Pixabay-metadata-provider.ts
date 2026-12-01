@@ -1,20 +1,26 @@
 import { MetadataProvider, getStandardizedLicense } from "./metadata-provider";
 import { BloomMetadata } from "./bloomMediaMetadata";
-import { PixabayImage } from "../search-providers/PixabayProvider";
+import {
+  kDefaultGatewayBaseUrl,
+  ownPixabayKey,
+  PixabayImage,
+  pixabayRequestUrl,
+} from "../search-providers/PixabayProvider";
 import axios from "axios";
 import { IImage } from "../search-providers/imageProvider";
 
 //
 // !!!!!!!!!!!!!!!!!!!!
-// It's important to remember that the biggest use of the browser extension is to get images from Pixabay without having enter an api key.
-// But without the key, this provider can't get metadata from Pixabay, either. So it's easy to forget that this isn't actually
-// a problem-solver. Maybe a convienence?
+// Without a Pixabay key of the user's own, this looks the image up through Bloom's gateway.
 //
 // For pixabay, we don't need to credit anyone (it was originally CC0, and the new license also doesn't talk about attribution),
 // so that's sad but ok. The extension itself could scrape out the user name and put it in the credits field, though user names
 // also aren't that great for attribution.
 // !!!!!!!!!!!!!!!!!!!!
 export class PixabayMetadataProvider implements MetadataProvider {
+  // The host can point this at another copy of Bloom's gateway (Bloom uses this for staging).
+  constructor(private readonly gatewayBaseUrl = kDefaultGatewayBaseUrl) {}
+
   public canHandleDownload(url: string): boolean {
     return url.includes("pixabay.com");
   }
@@ -32,12 +38,9 @@ export class PixabayMetadataProvider implements MetadataProvider {
   private async fetchImageDetails(
     imageId: string
   ): Promise<PixabayImage | null> {
-    const key = localStorage.getItem("pixabayApiKey");
-    if (!key) return null;
-
     try {
       const response = await axios.get<{ hits: PixabayImage[] }>(
-        `https://pixabay.com/api/?key=${key}&id=${imageId}`
+        pixabayRequestUrl({ id: imageId }, ownPixabayKey(), this.gatewayBaseUrl)
       );
       return response.data.hits[0] || null;
     } catch (error) {

@@ -29,6 +29,21 @@ export interface ISearchResult {
   // Set when the source could not be reached at all, which almost always means this computer
   // is offline. The gallery then shows the user a translated message instead of `error`.
   offline?: boolean;
+  // Set when the source is busy and asked us to wait this many seconds before asking again.
+  retryAfterSeconds?: number;
+}
+
+// Runs a search, and if the source says it is busy, waits as long as it asked and runs the
+// search once more. `wait` is where the gallery counts down for the user. A source that is
+// still busy the second time gets no further retry: its result, error and all, is returned.
+export async function searchWithOneRetryWhenBusy(
+  search: () => Promise<ISearchResult>,
+  wait: (seconds: number) => Promise<void>
+): Promise<ISearchResult> {
+  const result = await search();
+  if (result.retryAfterSeconds === undefined) return result;
+  await wait(result.retryAfterSeconds);
+  return search();
 }
 
 // True when a request failed without the server answering at all: an axios error with no

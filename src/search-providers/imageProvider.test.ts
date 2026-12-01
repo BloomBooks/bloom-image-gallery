@@ -1,6 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { AxiosError, AxiosHeaders } from "axios";
-import { failedSearch, isNetworkError } from "./imageProvider";
+import {
+  failedSearch,
+  isNetworkError,
+  ISearchResult,
+  searchWithOneRetryWhenBusy,
+} from "./imageProvider";
 
 describe("isNetworkError", () => {
   it("is true for an axios error with no response", () => {
@@ -47,5 +52,51 @@ describe("failedSearch", () => {
     expect(result.images).toEqual([]);
     expect(result.offline).toBe(false);
     expect(result.error).toContain("bad key");
+  });
+});
+
+describe("searchWithOneRetryWhenBusy", () => {
+  const busy: ISearchResult = { images: [], error: "busy", retryAfterSeconds: 7 };
+  const found: ISearchResult = { images: [{ thumbnailUrl: "t" } as never] };
+
+  it("does not wait when the source answers", async () => {
+    const search = vi.fn().mockResolvedValue(found);
+    const wait = vi.fn().mockResolvedValue(undefined);
+    expect(await searchWithOneRetryWhenBusy(search, wait)).toBe(found);
+    expect(wait).not.toHaveBeenCalled();
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits as long as a busy source asked, then searches once more", async () => {
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce(busy)
+      .mockResolvedValueOnce(found);
+    const wait = vi.fn().mockResolvedValue(undefined);
+    expect(await searchWithOneRetryWhenBusy(search, wait)).toBe(found);
+    expect(wait).toHaveBeenCalledWith(7);
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not search before the wait is over", async () => {
+    const search = vi.fn().mockResolvedValue(busy);
+    let endWait = () => {};
+    const wait = () => new Promise<void>((resolve) => (endWait = resolve));
+    const done = searchWithOneRetryWhenBusy(search, wait);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(search).toHaveBeenCalledTimes(1);
+    endWait();
+    await done;
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after one retry if the source is still busy", async () => {
+    const search = vi.fn().mockResolvedValue(busy);
+    const wait = vi.fn().mockResolvedValue(undefined);
+    const result = await searchWithOneRetryWhenBusy(search, wait);
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(wait).toHaveBeenCalledTimes(1);
+    expect(result.error).toBe("busy");
   });
 });
