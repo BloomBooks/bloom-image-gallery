@@ -87,7 +87,6 @@ export class Pixabay implements ISearchProvider {
   public id = "pixabay";
   public logo = logo;
   private totalHits: number = 0;
-  onReadyStateChange?: () => void;
   private readonly onKeyChange?: (key: string) => void;
   private readonly gatewayBaseUrl: string;
 
@@ -227,7 +226,6 @@ export class Pixabay implements ISearchProvider {
             }
             setKeyInTextField(trimmedKey);
             this.onKeyChange?.(trimmedKey);
-            this.onReadyStateChange?.();
           }}
           fullWidth
           sx={{ marginBottom: 2 }}
@@ -243,7 +241,6 @@ export class Pixabay implements ISearchProvider {
                     setKeyInTextField(text);
                     setApiKey(text);
                     this.onKeyChange?.(text);
-                    this.onReadyStateChange?.();
                   }}
                 >
                   <ContentPasteIcon />

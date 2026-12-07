@@ -19,7 +19,6 @@ export interface ISearchProvider {
   ): Promise<ISearchResult>;
   checkReadiness?(): Promise<ISearchProvider>;
   aboutComponent?(): JSX.Element;
-  onReadyStateChange?: () => void;
 }
 
 export interface ISearchResult {

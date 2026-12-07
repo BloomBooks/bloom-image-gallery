@@ -86,7 +86,6 @@ export interface IImageGalleryProps {
 }
 
 function App(props: IImageGalleryProps) {
-  const [providerVersion, setProviderVersion] = useState(0);
   const [imageProviders, setImageProviders] = useState<ISearchProvider[]>([]);
 
   const addToImageProviders = (provider: ISearchProvider) => {
@@ -101,14 +100,12 @@ function App(props: IImageGalleryProps) {
   // Initialize built-in providers
   useEffect(() => {
     const initProviders = async () => {
-      const forceUpdate = () => setProviderVersion((v) => v + 1);
       const pixabay = new Pixabay({
         initialKey: props.initialProviderKeys?.pixabay,
         onKeyChange: (key) =>
           props.onProviderKeysChange?.({ version: 1, pixabay: key }),
         gatewayBaseUrl: props.gatewayBaseUrl,
       });
-      pixabay.onReadyStateChange = forceUpdate;
       const openVerse = new OpenVerse();
       addToImageProviders(openVerse);
       addToImageProviders(pixabay);
@@ -466,7 +463,7 @@ function App(props: IImageGalleryProps) {
                 >
                   {selectedProvider && (
                     <ImageSearch
-                      key={`${selectedProvider.id}-${providerVersion}`}
+                      key={selectedProvider.id}
                       provider={selectedProvider}
                       lang={props.lang ?? "en"}
                       handleSelection={setSelectedImage}
