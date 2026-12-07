@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { AxiosError, AxiosHeaders } from "axios";
+import { AxiosError } from "axios";
+import { answeredError } from "./answeredError";
 import {
   failedSearch,
   isNetworkError,
@@ -15,15 +16,7 @@ describe("isNetworkError", () => {
   });
 
   it("is false for an axios error the server answered", () => {
-    const error = new AxiosError("Request failed with status code 400");
-    error.response = {
-      status: 400,
-      statusText: "Bad Request",
-      data: "",
-      headers: {},
-      config: { headers: new AxiosHeaders() },
-    };
-    expect(isNetworkError(error)).toBe(false);
+    expect(isNetworkError(answeredError(400, ""))).toBe(false);
   });
 
   it("is true for the TypeError fetch throws when the network is down", () => {

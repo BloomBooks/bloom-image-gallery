@@ -1,22 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { AxiosError, AxiosHeaders } from "axios";
+import { AxiosError } from "axios";
+import { answeredError } from "./answeredError";
 import {
   gatewayBusyRetryAfterSeconds,
   gatewayRequestUrl,
 } from "./bloomGateway";
-
-// An axios error carrying the HTTP status and JSON body a server answered with.
-function answeredError(status: number, data: unknown): AxiosError {
-  const error = new AxiosError(`Request failed with status code ${status}`);
-  error.response = {
-    status,
-    statusText: "",
-    data,
-    headers: {},
-    config: { headers: new AxiosHeaders() },
-  };
-  return error;
-}
 
 describe("gatewayRequestUrl", () => {
   it("puts the service under the base URL and encodes the parameters", () => {

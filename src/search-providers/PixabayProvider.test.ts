@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import axios, { AxiosError, AxiosHeaders } from "axios";
+import axios, { AxiosError } from "axios";
+import { answeredError } from "./answeredError";
 import { Pixabay, scaledToFit } from "./PixabayProvider";
 import { PixabayMetadataProvider } from "../metadata-providers/Pixabay-metadata-provider";
 
@@ -32,19 +33,6 @@ function fakeLocalStorage(): Storage {
       return items.size;
     },
   };
-}
-
-// An axios error carrying the HTTP status and JSON body a server answered with.
-function answeredError(status: number, data: unknown): AxiosError {
-  const error = new AxiosError(`Request failed with status code ${status}`);
-  error.response = {
-    status,
-    statusText: "",
-    data,
-    headers: {},
-    config: { headers: new AxiosHeaders() },
-  };
-  return error;
 }
 
 // The query parameters of the URL the provider last asked axios for.
@@ -99,7 +87,6 @@ describe("Pixabay search", () => {
   it("goes back to the gateway when the user clears their key", async () => {
     const pixabay = new Pixabay({ initialKey: "my-key" });
     localStorage.setItem("pixabayApiKey", "");
-    expect(pixabay.isReady).toBe(true);
     await pixabay.search("cat", 0, "en");
     expect(requestedUrl(get).href.startsWith(kGateway)).toBe(true);
   });

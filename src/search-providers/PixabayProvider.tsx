@@ -50,9 +50,12 @@ export function pixabayRequestUrl(
   return `https://pixabay.com/api/?${new URLSearchParams(direct)}`;
 }
 
+// Where the gallery keeps the Pixabay key the user entered (or the host supplied).
+const kKeyStorageName = "pixabayApiKey";
+
 // The Pixabay key the user entered (or the host supplied), or null when there is none.
 export function ownPixabayKey(): string | null {
-  return localStorage.getItem("pixabayApiKey") || null;
+  return localStorage.getItem(kKeyStorageName) || null;
 }
 
 // The size Pixabay serves an image at when it scales it so neither side exceeds
@@ -86,8 +89,8 @@ export class Pixabay implements ISearchProvider {
     this.gatewayBaseUrl = options?.gatewayBaseUrl ?? kDefaultGatewayBaseUrl;
     // Seed localStorage from the host-provided key only if it was never set (null).
     // If the user explicitly cleared it (empty string), respect that choice.
-    if (options?.initialKey && localStorage.getItem("pixabayApiKey") === null) {
-      localStorage.setItem("pixabayApiKey", options.initialKey);
+    if (options?.initialKey && localStorage.getItem(kKeyStorageName) === null) {
+      localStorage.setItem(kKeyStorageName, options.initialKey);
     }
   }
 
@@ -158,7 +161,7 @@ export class Pixabay implements ISearchProvider {
 
   public aboutComponent(): JSX.Element {
     const l10n = useL10n();
-    const [apiKey, setApiKey] = useLocalStorageString("pixabayApiKey");
+    const [apiKey, setApiKey] = useLocalStorageString(kKeyStorageName);
     const [keyInTextField, setKeyInTextField] = useState(
       ownPixabayKey() ?? ""
     );
@@ -206,11 +209,7 @@ export class Pixabay implements ISearchProvider {
           onChange={(e) => setKeyInTextField(e.target.value)}
           onBlur={() => {
             const trimmedKey = keyInTextField.trim();
-            if (trimmedKey) {
-              setApiKey(trimmedKey);
-            } else {
-              setApiKey("");
-            }
+            setApiKey(trimmedKey);
             setKeyInTextField(trimmedKey);
             this.onKeyChange?.(trimmedKey);
           }}
