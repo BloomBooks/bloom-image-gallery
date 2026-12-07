@@ -51,9 +51,10 @@ export const ImageSearch: React.FunctionComponent<{
   const [busyCountdown] = React.useState(
     () => new BusyCountdown(setBusySecondsLeft)
   );
-  // Numbers the searches, so that a search the user has replaced (by searching again, changing
-  // the language, or leaving the source) is ignored when it answers: its results are not shown
-  // and its busy answer starts no countdown.
+  // Numbers the searches, so that a search the user has replaced is ignored when it answers:
+  // its results are not shown and its busy answer starts no countdown. A search is replaced by
+  // the next search (choosing another language runs one) or by closing this pane, which App
+  // does whenever the user picks another source.
   const currentSearch = React.useRef(0);
   // Replaces the current search with none, stopping any countdown it started.
   function abandonCurrentSearch(): void {
@@ -196,10 +197,6 @@ export const ImageSearch: React.FunctionComponent<{
   }
 
   useEffect(() => {
-    // The search in progress, if any, is for the old language, and its answer will be ignored,
-    // so nothing else will end its loading state.
-    abandonCurrentSearch();
-    setIsLoading(false);
     setSearchResult(undefined);
     // Changing the source invalidates the current selection.
     props.handleSelection(undefined);
