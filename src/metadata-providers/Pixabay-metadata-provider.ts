@@ -2,7 +2,6 @@ import { MetadataProvider, getStandardizedLicense } from "./metadata-provider";
 import { BloomMetadata } from "./bloomMediaMetadata";
 import {
   kDefaultGatewayBaseUrl,
-  ownPixabayKey,
   PixabayImage,
   pixabayRequestUrl,
 } from "../search-providers/PixabayProvider";
@@ -18,9 +17,6 @@ import { IImage } from "../search-providers/imageProvider";
 // also aren't that great for attribution.
 // !!!!!!!!!!!!!!!!!!!!
 export class PixabayMetadataProvider implements MetadataProvider {
-  // The host can point this at another copy of Bloom's gateway (Bloom uses this for staging).
-  constructor(private readonly gatewayBaseUrl = kDefaultGatewayBaseUrl) {}
-
   public canHandleDownload(url: string): boolean {
     return url.includes("pixabay.com");
   }
@@ -40,7 +36,7 @@ export class PixabayMetadataProvider implements MetadataProvider {
   ): Promise<PixabayImage | null> {
     try {
       const response = await axios.get<{ hits: PixabayImage[] }>(
-        pixabayRequestUrl({ id: imageId }, ownPixabayKey(), this.gatewayBaseUrl)
+        pixabayRequestUrl({ id: imageId }, kDefaultGatewayBaseUrl)
       );
       return response.data.hits[0] || null;
     } catch (error) {

@@ -13,6 +13,7 @@ import {
   searchWithOneRetryWhenBusy,
 } from "./search-providers/imageProvider";
 import { SearchBar } from "./SearchBar";
+import { BusyCountdown } from "./BusyCountdown";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
 
 // Providers that catch their own failures (see failedSearch) resolve with an error and no
@@ -47,8 +48,10 @@ export const ImageSearch: React.FunctionComponent<{
 
   // Seconds left before asking a busy source again; undefined when not waiting.
   const [busySecondsLeft, setBusySecondsLeft] = React.useState<number>();
-  const busyTimer = React.useRef<ReturnType<typeof setInterval>>();
-  useEffect(() => () => clearInterval(busyTimer.current), []);
+  const [busyCountdown] = React.useState(
+    () => new BusyCountdown(setBusySecondsLeft)
+  );
+  useEffect(() => () => void busyCountdown.cancel(), []);
 
   const isOnline = useOnlineStatus();
   // A local collection can fail to answer too, but that is not about the internet.
@@ -86,27 +89,8 @@ export const ImageSearch: React.FunctionComponent<{
     }
   }
 
-  // Counts down the wait a busy source asked for, showing it to the user, and resolves when it
-  // is over. Starting another countdown abandons this one, whose search then never resumes.
-  function countDownBusyWait(seconds: number): Promise<void> {
-    clearInterval(busyTimer.current);
-    return new Promise((resolve) => {
-      let left = seconds;
-      setBusySecondsLeft(left);
-      busyTimer.current = setInterval(() => {
-        left -= 1;
-        if (left > 0) {
-          setBusySecondsLeft(left);
-          return;
-        }
-        clearInterval(busyTimer.current);
-        setBusySecondsLeft(undefined);
-        resolve();
-      }, 1000);
-    });
-  }
-
   // Gets one page of results, asking a busy source once more after the wait it asked for.
+  // The wait counts down in front of the user.
   function searchPage(
     term: string,
     pageZeroIndexed: number,
@@ -114,11 +98,13 @@ export const ImageSearch: React.FunctionComponent<{
   ): Promise<ISearchResult> {
     return searchWithOneRetryWhenBusy(
       () => props.provider.search(term, pageZeroIndexed, language),
-      countDownBusyWait
+      (seconds) => busyCountdown.wait(seconds)
     );
   }
 
   function searchForImages(term: string, language: string): void {
+    // A search still waiting on a busy source must not resume and replace this one's results.
+    busyCountdown.cancel();
     setIsLoading(true);
     setSearchCount((count) => count + 1);
     setLastRetrievedPageZeroIndexed(0);
@@ -193,6 +179,9 @@ export const ImageSearch: React.FunctionComponent<{
   }
 
   useEffect(() => {
+    // A search of the previous source that is waiting because it was busy never resumes, so
+    // nothing else will end its loading state.
+    if (busyCountdown.cancel()) setIsLoading(false);
     setSearchResult(undefined);
     // Changing the source invalidates the current selection.
     props.handleSelection(undefined);

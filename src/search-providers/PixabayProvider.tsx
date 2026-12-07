@@ -27,21 +27,24 @@ const kLargeImageMaxDimension = 1280;
 // own. A host can point the gallery at another copy (Bloom uses this for staging).
 export const kDefaultGatewayBaseUrl = "https://api.bloomlibrary.org/v1/gateway";
 
+// How many images Pixabay returns per page. The gateway asks Pixabay for the same number.
+const kPerPage = 20;
+
 // The URL for a Pixabay API request. With the user's own key we call Pixabay directly, as
 // Bloom always did; without one we go through Bloom's gateway, which adds the key, safe search
 // and page size, and passes back Pixabay's JSON unchanged.
 export function pixabayRequestUrl(
   params: Record<string, string>,
-  ownKey: string | null,
   gatewayBaseUrl: string
 ): string {
+  const ownKey = ownPixabayKey();
   if (!ownKey) {
     return `${gatewayBaseUrl}/pixabay?${new URLSearchParams(params)}`;
   }
   const direct: Record<string, string> = { key: ownKey, ...params };
   if (direct.q !== undefined) {
     direct.safesearch = "true";
-    direct.per_page = "20";
+    direct.per_page = `${kPerPage}`;
   }
   return `https://pixabay.com/api/?${new URLSearchParams(direct)}`;
 }
@@ -50,7 +53,7 @@ export function pixabayRequestUrl(
 // wait; otherwise undefined. The gateway answers errors with JSON { code, retryAfterSeconds? }.
 // Any code other than "busy" (badRequest, unavailable, or one added later) is not a reason to
 // wait, so the caller treats it as Pixabay being unavailable.
-export function busyRetryAfterSeconds(error: unknown): number | undefined {
+function busyRetryAfterSeconds(error: unknown): number | undefined {
   if (!axios.isAxiosError(error)) return undefined;
   const data = error.response?.data as
     | { code?: string; retryAfterSeconds?: number }
@@ -110,9 +113,8 @@ export class Pixabay implements ISearchProvider {
     pageZeroIndexed: number,
     language: string
   ): Promise<ISearchResult> {
-    const perPage = 20;
     // Check if we've already received all available results
-    if (this.totalHits > 0 && pageZeroIndexed * perPage >= this.totalHits) {
+    if (this.totalHits > 0 && pageZeroIndexed * kPerPage >= this.totalHits) {
       return { images: [] };
     }
 
@@ -120,7 +122,6 @@ export class Pixabay implements ISearchProvider {
       const response = await axios.get<PixabayResponse>(
         pixabayRequestUrl(
           { q: searchTerm, page: `${pageZeroIndexed + 1}` },
-          ownPixabayKey(),
           this.gatewayBaseUrl
         )
       );
@@ -162,15 +163,10 @@ export class Pixabay implements ISearchProvider {
       };
     } catch (error) {
       console.error("Pixabay search failed:", error);
-      const retryAfterSeconds = busyRetryAfterSeconds(error);
-      if (retryAfterSeconds !== undefined) {
-        return {
-          images: [],
-          error: `Pixabay is busy: ${error}`,
-          retryAfterSeconds,
-        };
-      }
-      return failedSearch("Pixabay", error);
+      return {
+        ...failedSearch("Pixabay", error),
+        retryAfterSeconds: busyRetryAfterSeconds(error),
+      };
     }
   }
 
@@ -178,7 +174,7 @@ export class Pixabay implements ISearchProvider {
     const l10n = useL10n();
     const [apiKey, setApiKey] = useLocalStorageString("pixabayApiKey");
     const [keyInTextField, setKeyInTextField] = useState(
-      localStorage.getItem("pixabayApiKey") || ""
+      ownPixabayKey() ?? ""
     );
 
     return (
