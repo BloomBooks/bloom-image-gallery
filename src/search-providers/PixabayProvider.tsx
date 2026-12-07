@@ -27,12 +27,6 @@ const kLargeImageMaxDimension = 1280;
 // own. A host can point the gallery at another copy (Bloom uses this for staging).
 export const kDefaultGatewayBaseUrl = "https://api.bloomlibrary.org/v1/gateway";
 
-// The language codes Pixabay's API accepts (https://pixabay.com/api/docs/). The gateway checks
-// the language itself; this list is only for the user's own key, when we call Pixabay directly.
-const kPixabayLanguages = new Set(
-  "cs da de en es fr id it hu nl no pl pt ro sk fi sv tr vi th bg ru el ja ko zh".split(" ")
-);
-
 // The URL for a Pixabay API request. With the user's own key we call Pixabay directly, as
 // Bloom always did; without one we go through Bloom's gateway, which adds the key, safe search
 // and page size, and passes back Pixabay's JSON unchanged.
@@ -45,7 +39,6 @@ export function pixabayRequestUrl(
     return `${gatewayBaseUrl}/pixabay?${new URLSearchParams(params)}`;
   }
   const direct: Record<string, string> = { key: ownKey, ...params };
-  if (direct.lang && !kPixabayLanguages.has(direct.lang)) delete direct.lang;
   if (direct.q !== undefined) {
     direct.safesearch = "true";
     direct.per_page = "20";
@@ -126,7 +119,7 @@ export class Pixabay implements ISearchProvider {
     try {
       const response = await axios.get<PixabayResponse>(
         pixabayRequestUrl(
-          { q: searchTerm, page: `${pageZeroIndexed + 1}`, lang: language },
+          { q: searchTerm, page: `${pageZeroIndexed + 1}` },
           ownPixabayKey(),
           this.gatewayBaseUrl
         )

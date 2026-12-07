@@ -68,7 +68,7 @@ describe("Pixabay search", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is ready without a key and searches through the gateway, sending the language", async () => {
+  it("is ready without a key and searches through the gateway", async () => {
     const pixabay = new Pixabay();
     expect(pixabay.isReady).toBe(true);
     await pixabay.search("red bus", 1, "fr");
@@ -76,7 +76,6 @@ describe("Pixabay search", () => {
     expect(`${url.origin}${url.pathname}`).toBe(kGateway);
     expect(url.searchParams.get("q")).toBe("red bus");
     expect(url.searchParams.get("page")).toBe("2");
-    expect(url.searchParams.get("lang")).toBe("fr");
     expect(url.searchParams.has("key")).toBe(false);
   });
 
@@ -94,7 +93,6 @@ describe("Pixabay search", () => {
     const url = requestedUrl(get);
     expect(url.origin).toBe("https://pixabay.com");
     expect(url.searchParams.get("key")).toBe("my-key");
-    expect(url.searchParams.get("lang")).toBe("de");
     expect(url.searchParams.get("safesearch")).toBe("true");
   });
 
@@ -104,11 +102,6 @@ describe("Pixabay search", () => {
     expect(pixabay.isReady).toBe(true);
     await pixabay.search("cat", 0, "en");
     expect(requestedUrl(get).href.startsWith(kGateway)).toBe(true);
-  });
-
-  it("leaves out a language Pixabay does not know when calling it directly", async () => {
-    await new Pixabay({ initialKey: "my-key" }).search("cat", 0, "tpi");
-    expect(requestedUrl(get).searchParams.has("lang")).toBe(false);
   });
 
   it("reports the wait when the gateway says Pixabay is busy", async () => {
