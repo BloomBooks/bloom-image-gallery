@@ -1,7 +1,7 @@
 // Counts down the wait that a busy source asked for, one second at a time, so the gallery can
 // show the user how long is left before it asks the source again. Only one wait runs at a
 // time: a wait that is cancelled, or replaced by a new one, never resolves, so the search
-// that was waiting on it never resumes and cannot overwrite a newer search's results.
+// that was waiting on it never sends its retry.
 export class BusyCountdown {
   private timer?: ReturnType<typeof setInterval>;
 
@@ -26,12 +26,9 @@ export class BusyCountdown {
     });
   }
 
-  // Abandons the running wait, if there is one; its promise never resolves. Returns whether
-  // there was a wait to abandon.
-  public cancel(): boolean {
-    if (this.timer === undefined) return false;
-    this.stop();
-    return true;
+  // Abandons the running wait, if there is one; its promise never resolves.
+  public cancel(): void {
+    if (this.timer !== undefined) this.stop();
   }
 
   // Stops the timer and tells the gallery that no wait is running.

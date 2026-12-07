@@ -37,17 +37,17 @@ describe("BusyCountdown", () => {
   it("never resolves a cancelled wait, and says no wait is running", async () => {
     const wait = countdown.wait(3);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(countdown.cancel()).toBe(true);
+    countdown.cancel();
     await vi.advanceTimersByTimeAsync(10000);
     expect(ticks).toEqual([3, 2, undefined]);
     expect(await hasSettled(wait)).toBe(false);
   });
 
-  it("reports that there was nothing to cancel when no wait is running", async () => {
-    expect(countdown.cancel()).toBe(false);
+  it("does nothing when cancelled with no wait running", async () => {
+    countdown.cancel();
     countdown.wait(1);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(countdown.cancel()).toBe(false);
+    countdown.cancel();
     expect(ticks).toEqual([1, undefined]);
   });
 

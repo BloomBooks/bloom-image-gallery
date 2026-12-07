@@ -51,7 +51,16 @@ export const ImageSearch: React.FunctionComponent<{
   const [busyCountdown] = React.useState(
     () => new BusyCountdown(setBusySecondsLeft)
   );
-  useEffect(() => () => void busyCountdown.cancel(), []);
+  // Numbers the searches, so that a search the user has replaced (by searching again, changing
+  // the language, or leaving the source) is ignored when it answers: its results are not shown
+  // and its busy answer starts no countdown.
+  const currentSearch = React.useRef(0);
+  // Replaces the current search with none, stopping any countdown it started.
+  function abandonCurrentSearch(): void {
+    currentSearch.current += 1;
+    busyCountdown.cancel();
+  }
+  useEffect(() => () => abandonCurrentSearch(), []);
 
   const isOnline = useOnlineStatus();
   // A local collection can fail to answer too, but that is not about the internet.
@@ -89,22 +98,30 @@ export const ImageSearch: React.FunctionComponent<{
     }
   }
 
-  // Gets one page of results, asking a busy source once more after the wait it asked for.
-  // The wait counts down in front of the user.
+  // Gets one page of results for the current search, asking a busy source once more after the
+  // wait it asked for, which counts down in front of the user. If the search is replaced before
+  // it answers, the returned promise never settles, and a busy answer starts no countdown.
   function searchPage(
     term: string,
     pageZeroIndexed: number,
     language: string
   ): Promise<ISearchResult> {
-    return searchWithOneRetryWhenBusy(
-      () => props.provider.search(term, pageZeroIndexed, language),
-      (seconds) => busyCountdown.wait(seconds)
-    );
+    const search = currentSearch.current;
+    const isCurrent = () => search === currentSearch.current;
+    return new Promise((resolve, reject) => {
+      searchWithOneRetryWhenBusy(
+        () => props.provider.search(term, pageZeroIndexed, language),
+        (seconds) =>
+          isCurrent() ? busyCountdown.wait(seconds) : new Promise<void>(() => {})
+      ).then(
+        (result) => isCurrent() && resolve(result),
+        (reason) => isCurrent() && reject(reason)
+      );
+    });
   }
 
   function searchForImages(term: string, language: string): void {
-    // A search still waiting on a busy source must not resume and replace this one's results.
-    busyCountdown.cancel();
+    abandonCurrentSearch();
     setIsLoading(true);
     setSearchCount((count) => count + 1);
     setLastRetrievedPageZeroIndexed(0);
@@ -179,9 +196,10 @@ export const ImageSearch: React.FunctionComponent<{
   }
 
   useEffect(() => {
-    // A search of the previous source that is waiting because it was busy never resumes, so
-    // nothing else will end its loading state.
-    if (busyCountdown.cancel()) setIsLoading(false);
+    // The search in progress, if any, is for the old language, and its answer will be ignored,
+    // so nothing else will end its loading state.
+    abandonCurrentSearch();
+    setIsLoading(false);
     setSearchResult(undefined);
     // Changing the source invalidates the current selection.
     props.handleSelection(undefined);
