@@ -150,6 +150,17 @@ describe("Pixabay pasted-link lookup", () => {
     expect(image?.credits).toContain("ann");
   });
 
+  it("looks the image up through the gateway the host names", async () => {
+    await new PixabayMetadataProvider(
+      "https://staging-api.bloomlibrary.org/v1/gateway"
+    ).getMetadata(pageUrl, imageUrl);
+    const url = requestedUrl(get);
+    expect(`${url.origin}${url.pathname}`).toBe(
+      "https://staging-api.bloomlibrary.org/v1/gateway/pixabay"
+    );
+    expect(url.searchParams.get("id")).toBe("8142339");
+  });
+
   it("looks the image up directly with the user's own key", async () => {
     localStorage.setItem("pixabayApiKey", "my-key");
     await new PixabayMetadataProvider().getMetadata(pageUrl, imageUrl);

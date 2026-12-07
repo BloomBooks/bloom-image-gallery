@@ -32,16 +32,21 @@ export interface ISearchResult {
   retryAfterSeconds?: number;
 }
 
-// Runs a search, and if the source says it is busy, waits as long as it asked and runs the
-// search once more. `wait` is where the gallery counts down for the user. A source that is
-// still busy the second time gets no further retry: its result, error and all, is returned.
+// The longest the gallery waits for a busy source before asking again. A source may ask for
+// longer (Bloom's gateway allows up to an hour), but nobody watches a countdown that long.
+const kMaxBusyWaitSeconds = 60;
+
+// Runs a search, and if the source says it is busy, waits as long as it asked (at most
+// kMaxBusyWaitSeconds) and runs the search once more. `wait` is where the gallery counts down
+// for the user. A source that is still busy the second time gets no further retry: its
+// result, error and all, is returned.
 export async function searchWithOneRetryWhenBusy(
   search: () => Promise<ISearchResult>,
   wait: (seconds: number) => Promise<void>
 ): Promise<ISearchResult> {
   const result = await search();
   if (result.retryAfterSeconds === undefined) return result;
-  await wait(result.retryAfterSeconds);
+  await wait(Math.min(result.retryAfterSeconds, kMaxBusyWaitSeconds));
   return search();
 }
 

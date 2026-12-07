@@ -155,7 +155,7 @@ function App(props: IImageGalleryProps) {
         sources.find((p) => p.id === props.initialProviderId && p.isReady) ??
         openVerse;
       setSelectedProvider((current) => current ?? initial);
-      // addToImageProviders(new BrowserExtensionQueueProvider());
+      // addToImageProviders(new BrowserExtensionQueueProvider(props.gatewayBaseUrl));
       // addToImageProviders(await new Europeana().checkReadiness());
     };
     initProviders();

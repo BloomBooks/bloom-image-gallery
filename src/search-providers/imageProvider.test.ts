@@ -71,6 +71,17 @@ describe("searchWithOneRetryWhenBusy", () => {
     expect(search).toHaveBeenCalledTimes(2);
   });
 
+  it("waits at most 60 seconds, then still searches once more", async () => {
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce({ ...busy, retryAfterSeconds: 3600 })
+      .mockResolvedValueOnce(found);
+    const wait = vi.fn().mockResolvedValue(undefined);
+    expect(await searchWithOneRetryWhenBusy(search, wait)).toBe(found);
+    expect(wait).toHaveBeenCalledWith(60);
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
   it("does not search before the wait is over", async () => {
     const search = vi.fn().mockResolvedValue(busy);
     let endWait = () => {};

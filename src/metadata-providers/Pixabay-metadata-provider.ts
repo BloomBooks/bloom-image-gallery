@@ -17,6 +17,11 @@ import { IImage } from "../search-providers/imageProvider";
 // also aren't that great for attribution.
 // !!!!!!!!!!!!!!!!!!!!
 export class PixabayMetadataProvider implements MetadataProvider {
+  // gatewayBaseUrl is the host's gateway, the same one the Pixabay search provider uses.
+  constructor(
+    private readonly gatewayBaseUrl: string = kDefaultGatewayBaseUrl
+  ) {}
+
   public canHandleDownload(url: string): boolean {
     return url.includes("pixabay.com");
   }
@@ -36,7 +41,7 @@ export class PixabayMetadataProvider implements MetadataProvider {
   ): Promise<PixabayImage | null> {
     try {
       const response = await axios.get<{ hits: PixabayImage[] }>(
-        pixabayRequestUrl({ id: imageId }, kDefaultGatewayBaseUrl)
+        pixabayRequestUrl({ id: imageId }, this.gatewayBaseUrl)
       );
       return response.data.hits[0] || null;
     } catch (error) {
