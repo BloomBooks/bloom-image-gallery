@@ -15,10 +15,11 @@ export function gatewayRequestUrl(
   return `${gatewayBaseUrl}/${service}?${new URLSearchParams(params)}`;
 }
 
-// When a failed request is the gateway saying the source is busy, how many whole seconds it
-// asked us to wait (at least 1); otherwise undefined. The gateway answers errors with JSON
-// { code, retryAfterSeconds? }. Any code other than "busy" (badRequest, unavailable, or one
-// added later) is not a reason to wait, so the caller treats it as the source being unavailable.
+// When a failed request is the gateway saying the source is busy, how many seconds it asked us
+// to wait; otherwise undefined. The gateway answers errors with JSON { code, retryAfterSeconds? }
+// and always sends a whole number of seconds, at least 1, with "busy". Any other code
+// (badRequest, unavailable, or one added later) is not a reason to wait, so the caller treats
+// it as the source being unavailable.
 export function gatewayBusyRetryAfterSeconds(
   error: unknown
 ): number | undefined {
@@ -26,7 +27,5 @@ export function gatewayBusyRetryAfterSeconds(
   const data = error.response?.data as
     | { code?: string; retryAfterSeconds?: number }
     | undefined;
-  if (data?.code !== "busy" || typeof data.retryAfterSeconds !== "number")
-    return undefined;
-  return Math.max(1, Math.ceil(data.retryAfterSeconds));
+  return data?.code === "busy" ? data.retryAfterSeconds : undefined;
 }

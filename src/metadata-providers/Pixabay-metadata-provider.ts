@@ -45,7 +45,8 @@ export class PixabayMetadataProvider implements MetadataProvider {
       );
       return response.data.hits[0] || null;
     } catch (error) {
-      console.error("Failed to fetch Pixabay image details:", error);
+      // Not the error object itself: its request URL can hold the user's own key.
+      console.error(`Failed to fetch Pixabay image details: ${error}`);
       return null;
     }
   }

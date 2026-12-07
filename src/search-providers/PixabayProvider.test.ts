@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import axios, { AxiosError } from "axios";
+import axios, { AxiosError, AxiosHeaders } from "axios";
 import { answeredError } from "./answeredError";
 import { Pixabay, scaledToFit } from "./PixabayProvider";
 import { PixabayMetadataProvider } from "../metadata-providers/Pixabay-metadata-provider";
@@ -33,6 +33,18 @@ function fakeLocalStorage(): Storage {
       return items.size;
     },
   };
+}
+
+// A failed request to Pixabay whose URL carries the user's own key, as axios reports it.
+function failedRequestWithKey(key: string) {
+  const error = answeredError(400, "[ERROR 400] Invalid or missing API key");
+  error.config = { headers: new AxiosHeaders(), url: `https://pixabay.com/api/?key=${key}&q=cat` };
+  return error;
+}
+
+// Everything the code under test passed to console.error, as one string.
+function loggedErrors(spy: ReturnType<typeof vi.spyOn>): string {
+  return JSON.stringify(spy.mock.calls);
 }
 
 // The query parameters of the URL the provider last asked axios for.
@@ -108,6 +120,14 @@ describe("Pixabay search", () => {
     expect(result.offline).toBe(false);
   });
 
+  it("never logs the user's own key when a search fails", async () => {
+    const logged = vi.mocked(console.error);
+    get.mockRejectedValue(failedRequestWithKey("my-secret-key"));
+    await new Pixabay({ initialKey: "my-secret-key" }).search("cat", 0, "en");
+    expect(logged).toHaveBeenCalled();
+    expect(loggedErrors(logged)).not.toContain("my-secret-key");
+  });
+
   it("treats a response the browser could not read as offline", async () => {
     // Cloudflare's own errors carry no CORS headers, so they arrive with no response.
     get.mockRejectedValue(new AxiosError("Network Error", "ERR_NETWORK"));
@@ -124,6 +144,7 @@ describe("Pixabay pasted-link lookup", () => {
 
   beforeEach(() => {
     vi.stubGlobal("localStorage", fakeLocalStorage());
+    vi.spyOn(console, "error").mockImplementation(() => {});
     get = vi.spyOn(axios, "get").mockResolvedValue({
       data: {
         hits: [
@@ -159,6 +180,15 @@ describe("Pixabay pasted-link lookup", () => {
       "https://staging-api.bloomlibrary.org/v1/gateway/pixabay"
     );
     expect(url.searchParams.get("id")).toBe("8142339");
+  });
+
+  it("never logs the user's own key when a lookup fails", async () => {
+    localStorage.setItem("pixabayApiKey", "my-secret-key");
+    const logged = vi.mocked(console.error);
+    get.mockRejectedValue(failedRequestWithKey("my-secret-key"));
+    await new PixabayMetadataProvider().getMetadata(pageUrl, imageUrl);
+    expect(logged).toHaveBeenCalled();
+    expect(loggedErrors(logged)).not.toContain("my-secret-key");
   });
 
   it("looks the image up directly with the user's own key", async () => {

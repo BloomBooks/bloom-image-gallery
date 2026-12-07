@@ -31,9 +31,9 @@ const kLargeImageMaxDimension = 1280;
 // How many images Pixabay returns per page. The gateway asks Pixabay for the same number.
 const kPerPage = 20;
 
-// The URL for a Pixabay API request. With the user's own key we call Pixabay directly, as
-// Bloom always did; without one we go through Bloom's gateway, which adds the key, safe search
-// and page size, and passes back Pixabay's JSON unchanged.
+// The URL for a Pixabay API request. With the user's own key we call Pixabay directly; without
+// one we go through Bloom's gateway, which adds the key, safe search and page size, and passes
+// back Pixabay's JSON unchanged.
 export function pixabayRequestUrl(
   params: Record<string, string>,
   gatewayBaseUrl: string
@@ -151,7 +151,8 @@ export class Pixabay implements ISearchProvider {
         ),
       };
     } catch (error) {
-      console.error("Pixabay search failed:", error);
+      // Not the error object itself: its request URL can hold the user's own key.
+      console.error(`Pixabay search failed: ${error}`);
       return {
         ...failedSearch("Pixabay", error),
         retryAfterSeconds: gatewayBusyRetryAfterSeconds(error),

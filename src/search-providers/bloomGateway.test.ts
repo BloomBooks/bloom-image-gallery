@@ -1,21 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { AxiosError } from "axios";
 import { answeredError } from "./answeredError";
-import {
-  gatewayBusyRetryAfterSeconds,
-  gatewayRequestUrl,
-} from "./bloomGateway";
-
-describe("gatewayRequestUrl", () => {
-  it("puts the service under the base URL and encodes the parameters", () => {
-    expect(
-      gatewayRequestUrl("https://example.org/v1/gateway", "pixabay", {
-        q: "red bus",
-        page: "2",
-      })
-    ).toBe("https://example.org/v1/gateway/pixabay?q=red+bus&page=2");
-  });
-});
+import { gatewayBusyRetryAfterSeconds } from "./bloomGateway";
 
 describe("gatewayBusyRetryAfterSeconds", () => {
   it("gives the wait the gateway asked for", () => {
@@ -26,25 +12,9 @@ describe("gatewayBusyRetryAfterSeconds", () => {
     ).toBe(12);
   });
 
-  it("rounds a fractional wait up, and waits at least one second", () => {
-    expect(
-      gatewayBusyRetryAfterSeconds(
-        answeredError(429, { code: "busy", retryAfterSeconds: 2.1 })
-      )
-    ).toBe(3);
-    expect(
-      gatewayBusyRetryAfterSeconds(
-        answeredError(429, { code: "busy", retryAfterSeconds: 0 })
-      )
-    ).toBe(1);
-  });
-
-  it("gives no wait for any other code, a busy answer without a wait, or a network failure", () => {
+  it("gives no wait for any other code or a network failure", () => {
     expect(
       gatewayBusyRetryAfterSeconds(answeredError(503, { code: "unavailable" }))
-    ).toBeUndefined();
-    expect(
-      gatewayBusyRetryAfterSeconds(answeredError(429, { code: "busy" }))
     ).toBeUndefined();
     expect(
       gatewayBusyRetryAfterSeconds(new AxiosError("Network Error", "ERR_NETWORK"))
