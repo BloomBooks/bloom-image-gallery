@@ -13,6 +13,11 @@ import { ContentPaste as ContentPasteIcon } from "@mui/icons-material";
 import React, { useState } from "react";
 import { useLocalStorageString } from "./useLocalStorageString";
 import { interpolateJsx, useL10n } from "../localization";
+import {
+  gatewayBusyRetryAfterSeconds,
+  gatewayRequestUrl,
+  kDefaultGatewayBaseUrl,
+} from "./bloomGateway";
 
 // We download largeImageURL, which Pixabay's API docs (https://pixabay.com/api/docs/)
 // describe as scaled to a maximum width or height of 1280px. The search results only give
@@ -22,10 +27,6 @@ import { interpolateJsx, useL10n } from "../localization";
 // Ordinary API keys can't get anything bigger: imageURL and fullHDURL require accounts
 // approved for full API access.
 const kLargeImageMaxDimension = 1280;
-
-// Bloom's API gateway, which holds a Bloom-owned Pixabay key so that users need none of their
-// own. A host can point the gallery at another copy (Bloom uses this for staging).
-export const kDefaultGatewayBaseUrl = "https://api.bloomlibrary.org/v1/gateway";
 
 // How many images Pixabay returns per page. The gateway asks Pixabay for the same number.
 const kPerPage = 20;
@@ -39,7 +40,7 @@ export function pixabayRequestUrl(
 ): string {
   const ownKey = ownPixabayKey();
   if (!ownKey) {
-    return `${gatewayBaseUrl}/pixabay?${new URLSearchParams(params)}`;
+    return gatewayRequestUrl(gatewayBaseUrl, "pixabay", params);
   }
   const direct: Record<string, string> = { key: ownKey, ...params };
   if (direct.q !== undefined) {
@@ -47,20 +48,6 @@ export function pixabayRequestUrl(
     direct.per_page = `${kPerPage}`;
   }
   return `https://pixabay.com/api/?${new URLSearchParams(direct)}`;
-}
-
-// When a failed request is the gateway saying Pixabay is busy, how many seconds it asked us to
-// wait; otherwise undefined. The gateway answers errors with JSON { code, retryAfterSeconds? }.
-// Any code other than "busy" (badRequest, unavailable, or one added later) is not a reason to
-// wait, so the caller treats it as Pixabay being unavailable.
-function busyRetryAfterSeconds(error: unknown): number | undefined {
-  if (!axios.isAxiosError(error)) return undefined;
-  const data = error.response?.data as
-    | { code?: string; retryAfterSeconds?: number }
-    | undefined;
-  if (data?.code !== "busy" || typeof data.retryAfterSeconds !== "number")
-    return undefined;
-  return Math.max(1, Math.ceil(data.retryAfterSeconds));
 }
 
 // The Pixabay key the user entered (or the host supplied), or null when there is none.
@@ -164,7 +151,7 @@ export class Pixabay implements ISearchProvider {
       console.error("Pixabay search failed:", error);
       return {
         ...failedSearch("Pixabay", error),
-        retryAfterSeconds: busyRetryAfterSeconds(error),
+        retryAfterSeconds: gatewayBusyRetryAfterSeconds(error),
       };
     }
   }

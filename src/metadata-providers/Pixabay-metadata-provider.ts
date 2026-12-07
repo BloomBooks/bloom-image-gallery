@@ -1,10 +1,10 @@
 import { MetadataProvider, getStandardizedLicense } from "./metadata-provider";
 import { BloomMetadata } from "./bloomMediaMetadata";
 import {
-  kDefaultGatewayBaseUrl,
   PixabayImage,
   pixabayRequestUrl,
 } from "../search-providers/PixabayProvider";
+import { kDefaultGatewayBaseUrl } from "../search-providers/bloomGateway";
 import axios from "axios";
 import { IImage } from "../search-providers/imageProvider";
 
