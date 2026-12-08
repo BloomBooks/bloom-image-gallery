@@ -55,6 +55,7 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "ImageLibrary.DownloadArtOfReading":
     "Download and install the Art of Reading Installer",
   "ImageLibrary.ImageCount": "{0} images",
+  "ImageLibrary.More": "More",
   "ImageLibrary.MoreInfo": "More info",
   "ImageLibrary.NoMatchesFound": "No matches found",
   "ImageLibrary.OnlineSources": "Online Sources",
@@ -64,7 +65,7 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "ImageLibrary.PasteApiKeyFromClipboard": "Paste API key from clipboard",
   "Copyright.IllustratorOrPhotographer": "Illustrator/Photographer",
   "ImageLibrary.PixabayOwnApiKeyInstructions":
-    "You can search Pixabay without an API key. If you would rather use your own key:",
+    "This search normally uses Bloom's own API key. If you encounter problems, you have the option of searching Pixabay with your own API key:",
   "ImageLibrary.PixabayApiKeyLabel": "Pixabay API Key",
   "ImageLibrary.PixabayDescription":
     "Pixabay is a large collection of images that may be used for free without attribution.",

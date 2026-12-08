@@ -8,8 +8,19 @@ import {
   ProviderSummary,
   StandardDisclaimer,
 } from "./imageProvider";
-import { Alert, IconButton, InputAdornment, TextField } from "@mui/material";
-import { ContentPaste as ContentPasteIcon } from "@mui/icons-material";
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Alert,
+  IconButton,
+  InputAdornment,
+  TextField,
+} from "@mui/material";
+import {
+  ContentPaste as ContentPasteIcon,
+  ExpandMore as ExpandMoreIcon,
+} from "@mui/icons-material";
 import React, { useState } from "react";
 import { useLocalStorageString } from "./useLocalStorageString";
 import { interpolateJsx, useL10n } from "../localization";
@@ -172,71 +183,82 @@ export class Pixabay implements ISearchProvider {
         <ProviderSummary title={l10n("ImageLibrary.AboutPixabay", "About Pixabay")}>
           {l10n("ImageLibrary.PixabayDescription", "Pixabay is a large collection of images that may be used for free without attribution.")}
         </ProviderSummary>
-        {!apiKey && (
-          <Alert severity="info" sx={{ marginBottom: 2 }}>
-            {l10n("ImageLibrary.PixabayOwnApiKeyInstructions", "You can search Pixabay without an API key. If you would rather use your own key:")}
-            <ol>
-              <li>
-                {interpolateJsx(
-                  l10n("ImageLibrary.PixabayOrIfLoggedIn", "{0} or, if already logged in, {1}"),
-                  [
-                    <a
-                      key="login"
-                      href="https://pixabay.com/accounts/login/?next=/api/docs/%2523api_search_images"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {l10n("ImageLibrary.PixabayLogIn", "Log in to Pixabay")}
-                    </a>,
-                    <a
-                      key="api-key"
-                      href="https://pixabay.com/api/docs/#api_search_images"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {l10n("ImageLibrary.PixabayGoToApiKeyPage", "go to the API key page")}
-                    </a>,
-                  ]
-                )}
-              </li>
-              <li>{l10n("ImageLibrary.PixabayFindKey", 'Copy the API key shown on that page, next to "Your API key:"')}</li>
-              <li>{l10n("ImageLibrary.PixabayStep4", "Paste it below")}</li>
-            </ol>
-          </Alert>
-        )}
-        <TextField
-          label={l10n("ImageLibrary.PixabayApiKeyLabel", "Pixabay API Key")}
-          value={keyInTextField}
-          onChange={(e) => setKeyInTextField(e.target.value)}
-          onBlur={() => {
-            const trimmedKey = keyInTextField.trim();
-            setApiKey(trimmedKey);
-            setKeyInTextField(trimmedKey);
-            this.onKeyChange?.(trimmedKey);
-          }}
-          fullWidth
-          sx={{ marginBottom: 2 }}
-          InputProps={{
-            endAdornment: (
-              <InputAdornment position="end">
-                <IconButton
-                  aria-label={l10n("ImageLibrary.PasteApiKeyFromClipboard", "Paste API key from clipboard")}
-                  title={l10n("EditTab.PasteButton", "Paste")}
-                  edge="end"
-                  onClick={async () => {
-                    const text = (await navigator.clipboard.readText()).trim();
-                    setKeyInTextField(text);
-                    setApiKey(text);
-                    this.onKeyChange?.(text);
-                  }}
-                >
-                  <ContentPasteIcon />
-                </IconButton>
-              </InputAdornment>
-            ),
-          }}
-        />
         <StandardDisclaimer />
+        <Accordion
+          disableGutters
+          elevation={0}
+          sx={{ backgroundColor: "transparent", "&::before": { display: "none" } }}
+        >
+          <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ paddingLeft: 0 }}>
+            {l10n("ImageLibrary.More", "More")}
+          </AccordionSummary>
+          <AccordionDetails sx={{ paddingLeft: 0, paddingRight: 0 }}>
+            {!apiKey && (
+              <Alert severity="info" sx={{ marginBottom: 2 }}>
+                {l10n("ImageLibrary.PixabayOwnApiKeyInstructions", "This search normally uses Bloom's own API key. If you encounter problems, you have the option of searching Pixabay with your own API key:")}
+                <ol>
+                  <li>
+                    {interpolateJsx(
+                      l10n("ImageLibrary.PixabayOrIfLoggedIn", "{0} or, if already logged in, {1}"),
+                      [
+                        <a
+                          key="login"
+                          href="https://pixabay.com/accounts/login/?next=/api/docs/%2523api_search_images"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {l10n("ImageLibrary.PixabayLogIn", "Log in to Pixabay")}
+                        </a>,
+                        <a
+                          key="api-key"
+                          href="https://pixabay.com/api/docs/#api_search_images"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {l10n("ImageLibrary.PixabayGoToApiKeyPage", "go to the API key page")}
+                        </a>,
+                      ]
+                    )}
+                  </li>
+                  <li>{l10n("ImageLibrary.PixabayFindKey", 'Copy the API key shown on that page, next to "Your API key:"')}</li>
+                  <li>{l10n("ImageLibrary.PixabayStep4", "Paste it below")}</li>
+                </ol>
+              </Alert>
+            )}
+            <TextField
+              label={l10n("ImageLibrary.PixabayApiKeyLabel", "Pixabay API Key")}
+              value={keyInTextField}
+              onChange={(e) => setKeyInTextField(e.target.value)}
+              onBlur={() => {
+                const trimmedKey = keyInTextField.trim();
+                setApiKey(trimmedKey);
+                setKeyInTextField(trimmedKey);
+                this.onKeyChange?.(trimmedKey);
+              }}
+              fullWidth
+              sx={{ marginBottom: 2 }}
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      aria-label={l10n("ImageLibrary.PasteApiKeyFromClipboard", "Paste API key from clipboard")}
+                      title={l10n("EditTab.PasteButton", "Paste")}
+                      edge="end"
+                      onClick={async () => {
+                        const text = (await navigator.clipboard.readText()).trim();
+                        setKeyInTextField(text);
+                        setApiKey(text);
+                        this.onKeyChange?.(text);
+                      }}
+                    >
+                      <ContentPasteIcon />
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
+            />
+          </AccordionDetails>
+        </Accordion>
       </>
     );
   }
