@@ -14,10 +14,18 @@ import { getStandardizedLicense } from "../metadata-providers/metadata-provider"
 import { DownloadRecord } from "../../common/bloomMediaMetadata";
 
 export class BrowserExtensionQueueProvider implements ISearchProvider {
-  private providers = [
-    new WikiCommonsMediaProvider(),
-    new PixabayMetadataProvider(),
-  ];
+  private readonly providers: (
+    | WikiCommonsMediaProvider
+    | PixabayMetadataProvider
+  )[];
+
+  // gatewayBaseUrl is the host's gateway, which Pixabay lookups use when the user has no key.
+  constructor(gatewayBaseUrl?: string) {
+    this.providers = [
+      new WikiCommonsMediaProvider(),
+      new PixabayMetadataProvider(gatewayBaseUrl),
+    ];
+  }
 
   readonly label = "Browser Downloads";
   readonly id = "browser-downloads";
