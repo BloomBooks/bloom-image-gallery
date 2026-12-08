@@ -53,13 +53,17 @@ export interface IImageGalleryProps {
   /** BCP 47 language tag for search queries (e.g. "en", "fr"). Defaults to "en". */
   lang?: string;
   /** Id of the source to select when the gallery opens (e.g. the one the user last accepted an
-   *  image from). If that source is not installed, or cannot be used yet (Pixabay with no API
-   *  key), the gallery opens on its usual first source instead. */
+   *  image from). If that source is not installed, or cannot be used yet, the gallery opens on
+   *  its usual first source instead. */
   initialProviderId?: string;
   /** Versioned bundle of provider API keys loaded from the host's durable storage. */
   initialProviderKeys?: IProviderKeysV1;
   /** Called whenever a provider key is added or changed; host should persist the bundle. */
   onProviderKeysChange?: (keys: IProviderKeysV1) => void;
+  /** Base URL of Bloom's API gateway, up to but not including the service ("/pixabay"). Sources
+   *  use it when the user has no key of their own. Defaults to production; Bloom can point it at
+   *  staging ("https://staging-api.bloomlibrary.org/v1/gateway"). */
+  gatewayBaseUrl?: string;
   /** Called when the user changes the search language; host should persist the new value. */
   onLanguageChange?: (lang: string) => void;
   /** Called once per search (not per page of results) with the term, the provider it went to,
@@ -67,7 +71,7 @@ export interface IImageGalleryProps {
    *  with onConfirmSelection/onCancel, whether they found something they could use. */
   onSearch?: (report: ISearchReport) => void;
   /** Called when the user picks a source in the sidebar. isReady is false when that source
-   *  cannot be searched yet (Pixabay before an API key is supplied), so the host can see how
+   *  cannot be searched yet, so the host can see how
    *  many people meet that obstacle rather than only who got past it. Not called for the
    *  source the gallery selects by itself when it opens -- only for a deliberate pick. */
   onProviderSelected?: (info: { providerId: string; isReady: boolean }) => void;
@@ -82,7 +86,6 @@ export interface IImageGalleryProps {
 }
 
 function App(props: IImageGalleryProps) {
-  const [providerVersion, setProviderVersion] = useState(0);
   const [imageProviders, setImageProviders] = useState<ISearchProvider[]>([]);
 
   const addToImageProviders = (provider: ISearchProvider) => {
@@ -97,13 +100,12 @@ function App(props: IImageGalleryProps) {
   // Initialize built-in providers
   useEffect(() => {
     const initProviders = async () => {
-      const forceUpdate = () => setProviderVersion((v) => v + 1);
       const pixabay = new Pixabay({
         initialKey: props.initialProviderKeys?.pixabay,
         onKeyChange: (key) =>
           props.onProviderKeysChange?.({ version: 1, pixabay: key }),
+        gatewayBaseUrl: props.gatewayBaseUrl,
       });
-      pixabay.onReadyStateChange = forceUpdate;
       const openVerse = new OpenVerse();
       addToImageProviders(openVerse);
       addToImageProviders(pixabay);
@@ -147,13 +149,13 @@ function App(props: IImageGalleryProps) {
       } catch {
         // No local collections available (e.g. server not running in dev).
       }
-      // Open on the source the host asked for if it is there and usable (Pixabay needs a key),
+      // Open on the source the host asked for if it is there and usable,
       // otherwise on Openverse; unless the user has already picked a source while waiting.
       const initial =
         sources.find((p) => p.id === props.initialProviderId && p.isReady) ??
         openVerse;
       setSelectedProvider((current) => current ?? initial);
-      // addToImageProviders(new BrowserExtensionQueueProvider());
+      // addToImageProviders(new BrowserExtensionQueueProvider(props.gatewayBaseUrl));
       // addToImageProviders(await new Europeana().checkReadiness());
     };
     initProviders();
@@ -461,7 +463,7 @@ function App(props: IImageGalleryProps) {
                 >
                   {selectedProvider && (
                     <ImageSearch
-                      key={`${selectedProvider.id}-${providerVersion}`}
+                      key={selectedProvider.id}
                       provider={selectedProvider}
                       lang={props.lang ?? "en"}
                       handleSelection={setSelectedImage}
