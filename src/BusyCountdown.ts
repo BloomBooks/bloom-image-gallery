@@ -20,19 +20,15 @@ export class BusyCountdown {
           this.onTick(left);
           return;
         }
-        this.stop();
+        this.cancel();
         resolve();
       }, 1000);
     });
   }
 
-  // Abandons the running wait, if there is one; its promise never resolves.
+  // Stops the countdown and tells the gallery that no wait is running. A wait that was still
+  // running is abandoned: its promise never resolves.
   public cancel(): void {
-    if (this.timer !== undefined) this.stop();
-  }
-
-  // Stops the timer and tells the gallery that no wait is running.
-  private stop(): void {
     clearInterval(this.timer);
     this.timer = undefined;
     this.onTick(undefined);

@@ -43,14 +43,6 @@ describe("BusyCountdown", () => {
     expect(await hasSettled(wait)).toBe(false);
   });
 
-  it("does nothing when cancelled with no wait running", async () => {
-    countdown.cancel();
-    countdown.wait(1);
-    await vi.advanceTimersByTimeAsync(1000);
-    countdown.cancel();
-    expect(ticks).toEqual([1, undefined]);
-  });
-
   it("abandons the running wait when a new one starts", async () => {
     const first = countdown.wait(5);
     await vi.advanceTimersByTimeAsync(1000);

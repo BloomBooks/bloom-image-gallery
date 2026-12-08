@@ -1,7 +1,7 @@
 import { Alert, Typography } from "@mui/material";
 import axios from "axios";
 import React, { PropsWithChildren } from "react";
-import { useL10n } from "../localization";
+import { L10nFunc, useL10n } from "../localization";
 import { BloomMediaMetadata } from "../../common/bloomMediaMetadata";
 
 export interface ISearchProvider {
@@ -66,6 +66,30 @@ export function failedSearch(sourceName: string, error: unknown): ISearchResult 
     error: `Failed to fetch images from ${sourceName}: ${error}`,
     offline: isNetworkError(error),
   };
+}
+
+// Whether a search failed because its online source could not be reached. A local collection
+// can fail to answer too, but that is not about the internet.
+export function failedForBeingOffline(
+  result: ISearchResult | undefined,
+  source: Pick<ISearchProvider, "local">
+): boolean {
+  return !!result?.offline && !source.local;
+}
+
+// What the gallery tells the user about a search that failed, or undefined if it did not fail.
+// A source that is still busy after the gallery's one retry gets a message of its own, instead
+// of the untranslated error text.
+export function searchFailureMessage(
+  result: ISearchResult | undefined,
+  source: Pick<ISearchProvider, "label" | "local">,
+  l10n: L10nFunc
+): string | undefined {
+  if (failedForBeingOffline(result, source))
+    return l10n("ImageLibrary.CannotReachSource", "Could not reach {0}. Check that this computer is connected to the internet.", source.label);
+  if (result?.retryAfterSeconds !== undefined)
+    return l10n("ImageLibrary.SourceStillBusy", "{0} is still busy. Please try again in a few minutes.", source.label);
+  return result?.error;
 }
 
 // What the host is told about a completed search, so that it can record what people search

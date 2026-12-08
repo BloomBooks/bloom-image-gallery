@@ -13,7 +13,8 @@ function applyParams(s: string, p0?: string, p1?: string): string {
   return s;
 }
 
-const defaultL10n: L10nFunc = (_id, english, p0, p1) =>
+// The English text with its parameters filled in, used when the host gives no translations.
+export const defaultL10n: L10nFunc = (_id, english, p0, p1) =>
   applyParams(english, p0, p1);
 
 export const LocalizationContext =
@@ -81,6 +82,8 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "ImageLibrary.Search": "Search",
   "ImageLibrary.Source": "Source",
   "ImageLibrary.SourceBusy": "{0} is busy. Trying again in {1} seconds…",
+  "ImageLibrary.SourceStillBusy":
+    "{0} is still busy. Please try again in a few minutes.",
   "ImageLibrary.ThisComputer": "This Computer",
   "ImageLibrary.UseThisImage": "Use this image",
 };

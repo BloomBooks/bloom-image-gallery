@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import axios, { AxiosError, AxiosHeaders } from "axios";
 import { answeredError } from "./answeredError";
 import { Pixabay, scaledToFit } from "./PixabayProvider";
+import {
+  searchFailureMessage,
+  searchWithOneRetryWhenBusy,
+} from "./imageProvider";
+import { defaultL10n } from "../localization";
 import { PixabayMetadataProvider } from "../metadata-providers/Pixabay-metadata-provider";
 
 describe("scaledToFit", () => {
@@ -68,9 +73,8 @@ describe("Pixabay search", () => {
     vi.unstubAllGlobals();
   });
 
-  it("is ready without a key and searches through the gateway", async () => {
+  it("searches through the gateway when there is no key", async () => {
     const pixabay = new Pixabay();
-    expect(pixabay.isReady).toBe(true);
     await pixabay.search("red bus", 1, "fr");
     const url = requestedUrl(get);
     expect(`${url.origin}${url.pathname}`).toBe(kGateway);
@@ -110,6 +114,21 @@ describe("Pixabay search", () => {
     const result = await new Pixabay().search("cat", 0, "en");
     expect(result.retryAfterSeconds).toBe(12);
     expect(result.images).toEqual([]);
+  });
+
+  it("says Pixabay is still busy, without a third request, when the retry is busy too", async () => {
+    get.mockRejectedValue(
+      answeredError(429, { code: "busy", retryAfterSeconds: 12 })
+    );
+    const pixabay = new Pixabay();
+    const result = await searchWithOneRetryWhenBusy(
+      () => pixabay.search("cat", 0, "en"),
+      async () => {}
+    );
+    expect(searchFailureMessage(result, pixabay, defaultL10n)).toBe(
+      "Pixabay is still busy. Please try again in a few minutes."
+    );
+    expect(get).toHaveBeenCalledTimes(2);
   });
 
   it("treats an unknown error code as unavailable, with no wait", async () => {

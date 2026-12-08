@@ -10,6 +10,8 @@ import {
   IImage,
   ISearchReport,
   ISearchResult,
+  failedForBeingOffline,
+  searchFailureMessage,
   searchWithOneRetryWhenBusy,
 } from "./search-providers/imageProvider";
 import { SearchBar } from "./SearchBar";
@@ -64,11 +66,8 @@ export const ImageSearch: React.FunctionComponent<{
   useEffect(() => () => abandonCurrentSearch(), []);
 
   const isOnline = useOnlineStatus();
-  // A local collection can fail to answer too, but that is not about the internet.
-  const isOfflineFailure = !!searchResult?.offline && !props.provider.local;
-  const errorMessage = isOfflineFailure
-    ? l10n("ImageLibrary.CannotReachSource", "Could not reach {0}. Check that this computer is connected to the internet.", props.provider.label)
-    : searchResult?.error;
+  const isOfflineFailure = failedForBeingOffline(searchResult, props.provider);
+  const errorMessage = searchFailureMessage(searchResult, props.provider, l10n);
 
   // Stamp each image with the provider it came from, so that the host can report where a chosen
   // image was found instead of having to guess from its URL.
@@ -166,6 +165,7 @@ export const ImageSearch: React.FunctionComponent<{
       searchPage(previousSearchTerm, nextPage, previousLanguage)
         .then((result: ISearchResult) => {
           setSearchResult({
+            ...result,
             images: [...searchResult.images, ...withProviderId(result.images)],
             // Keep the count. Leaving it out here is what used to make the "N images" label
             // vanish the moment the user scrolled far enough to load a second page: this
@@ -173,8 +173,6 @@ export const ImageSearch: React.FunctionComponent<{
             // provider does not report a total". Providers that do report one send it with
             // every page; falling back to the total we already had covers any that do not.
             totalImages: result.totalImages ?? searchResult.totalImages,
-            error: result.error,
-            offline: result.offline,
           });
           // A provider that caught its own failure resolves rather than rejecting. Stay on the
           // page before it, so that scrolling again (say, once back online) retries the page
@@ -184,12 +182,11 @@ export const ImageSearch: React.FunctionComponent<{
         })
         .catch((reason) => {
           console.log(`Image search failed: ${reason}`);
-          const failure = failedSearch(props.provider.label, reason);
           // Keep the images we already have; just say why there are no more.
           setSearchResult({
-            ...searchResult,
-            error: failure.error,
-            offline: failure.offline,
+            ...failedSearch(props.provider.label, reason),
+            images: searchResult.images,
+            totalImages: searchResult.totalImages,
           });
           setIsLoading(false);
         });

@@ -5,8 +5,10 @@ import {
   failedSearch,
   isNetworkError,
   ISearchResult,
+  searchFailureMessage,
   searchWithOneRetryWhenBusy,
 } from "./imageProvider";
+import { defaultL10n } from "../localization";
 
 describe("isNetworkError", () => {
   it("is true for an axios error with no response", () => {
@@ -102,5 +104,34 @@ describe("searchWithOneRetryWhenBusy", () => {
     expect(search).toHaveBeenCalledTimes(2);
     expect(wait).toHaveBeenCalledTimes(1);
     expect(result.error).toBe("busy");
+  });
+});
+
+describe("searchFailureMessage", () => {
+  const online = { label: "Pixabay" };
+  const failure = { images: [], error: "Failed to fetch images from Pixabay: boom" };
+
+  it("says an online source could not be reached", () => {
+    expect(searchFailureMessage({ ...failure, offline: true }, online, defaultL10n)).toBe(
+      "Could not reach Pixabay. Check that this computer is connected to the internet."
+    );
+  });
+
+  it("shows the error itself when a local collection fails to answer", () => {
+    const local = { label: "My Images", local: true };
+    expect(searchFailureMessage({ ...failure, offline: true }, local, defaultL10n)).toBe(
+      failure.error
+    );
+  });
+
+  it("says a source is still busy", () => {
+    expect(
+      searchFailureMessage({ ...failure, retryAfterSeconds: 5 }, online, defaultL10n)
+    ).toBe("Pixabay is still busy. Please try again in a few minutes.");
+  });
+
+  it("shows the error itself for any other failure, and nothing for a search that worked", () => {
+    expect(searchFailureMessage(failure, online, defaultL10n)).toBe(failure.error);
+    expect(searchFailureMessage({ images: [] }, online, defaultL10n)).toBeUndefined();
   });
 });
