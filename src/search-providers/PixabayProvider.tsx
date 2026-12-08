@@ -236,7 +236,6 @@ export class Pixabay implements ISearchProvider {
                 this.onKeyChange?.(trimmedKey);
               }}
               fullWidth
-              sx={{ marginBottom: 2 }}
               InputProps={{
                 endAdornment: (
                   <InputAdornment position="end">
