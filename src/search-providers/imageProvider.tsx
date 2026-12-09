@@ -3,7 +3,7 @@ import axios from "axios";
 import React, { PropsWithChildren } from "react";
 import { L10nFunc, useL10n } from "../localization";
 import { BloomMediaMetadata } from "../../common/bloomMediaMetadata";
-import { kGatewayUnreachableCode, type GatewayRefusal } from "./bloomGateway";
+import type { GatewayRefusal } from "./bloomGateway";
 
 export interface ISearchProvider {
   local?: boolean;
@@ -56,15 +56,9 @@ export async function searchWithOneRetryWhenBusy(
 }
 
 // True when a request failed without the server answering at all: an axios error with no
-// response, or the TypeError that fetch throws when the network is down. A host that passes
-// gateway requests on always answers, so it says when it could not reach the gateway either.
+// response, or the TypeError that fetch throws when the network is down.
 export function isNetworkError(error: unknown): boolean {
-  if (axios.isAxiosError(error))
-    return (
-      !error.response ||
-      (error.response.data as { code?: string } | undefined)?.code ===
-        kGatewayUnreachableCode
-    );
+  if (axios.isAxiosError(error)) return !error.response;
   return error instanceof TypeError && /fetch/i.test(error.message);
 }
 

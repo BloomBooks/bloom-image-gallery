@@ -28,6 +28,7 @@ import {
   gatewayBusyRetryAfterSeconds,
   gatewayRefusal,
   gatewayRequestUrl,
+  gatewayUnreachable,
   kDefaultGatewayBaseUrl,
 } from "./bloomGateway";
 
@@ -119,7 +120,7 @@ export class Pixabay implements ISearchProvider {
       return { images: [] };
     }
 
-    // Only the gateway can refuse a search for want of a Bloom Library login.
+    // Only an answer that came through the gateway can carry its refusals, waits and codes.
     const viaGateway = !ownPixabayKey();
     try {
       const response = await axios.get<PixabayResponse>(
@@ -167,10 +168,13 @@ export class Pixabay implements ISearchProvider {
     } catch (error) {
       // Not the error object itself: its request URL can hold the user's own key.
       console.error(`Pixabay search failed: ${error}`);
+      const failed = failedSearch("Pixabay", error);
+      if (!viaGateway) return failed;
       return {
-        ...failedSearch("Pixabay", error),
+        ...failed,
+        offline: failed.offline || gatewayUnreachable(error),
         retryAfterSeconds: gatewayBusyRetryAfterSeconds(error),
-        gatewayRefusal: viaGateway ? gatewayRefusal(error) : undefined,
+        gatewayRefusal: gatewayRefusal(error),
       };
     }
   }

@@ -30,9 +30,16 @@ export function gatewayRefusal(error: unknown): GatewayRefusal | undefined {
   return undefined;
 }
 
-// The code that a host passing requests on to the gateway answers with when it could not reach
-// the gateway at all, so that the gallery can say the source could not be reached.
-export const kGatewayUnreachableCode = "unreachable";
+// True when a host that passes requests on to the gateway could not reach the gateway at all. Such
+// a host always answers, so it says so with the code "unreachable", and the gallery then says the
+// source could not be reached, as it does when the network is down.
+export function gatewayUnreachable(error: unknown): boolean {
+  return (
+    axios.isAxiosError(error) &&
+    (error.response?.data as { code?: string } | undefined)?.code ===
+      "unreachable"
+  );
+}
 
 // When a failed request is the gateway saying the source is busy, how many seconds it asked us
 // to wait; otherwise undefined. The gateway answers errors with JSON { code, retryAfterSeconds? }
