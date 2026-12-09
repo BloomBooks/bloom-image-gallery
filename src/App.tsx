@@ -63,7 +63,8 @@ export interface IImageGalleryProps {
   /** Base URL, up to but not including the service ("/pixabay"), of the host's own server that
    *  passes requests on to Bloom's API gateway with the user's Bloom Library login. Sources use
    *  it when the user has no key of their own. The host picks which gateway (production or
-   *  staging); the gateway serves only logged-in users, so the gallery never calls it directly. */
+   *  staging). The gateway serves only users logged in to Bloom Library, and only the host can
+   *  add that login. */
   gatewayBaseUrl: string;
   /** A value that names the user's current Bloom Library login, and changes whenever the login
    *  does (including logging in again as the same person); undefined when they are not logged
