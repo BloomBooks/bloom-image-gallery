@@ -21,6 +21,7 @@ function startDiscovery(options: {
   const added: ISearchProvider[] = [];
   const finished = discoverSources({
     localCollectionsBaseUrl: "http://localhost:8089/bloom/api/imageGallery",
+    gatewayBaseUrl: "http://localhost:8089/bloom/api/gateway",
     initialProviderId: options.initialProviderId,
     addSource: (provider) => added.push(provider),
     userHasChosen: options.userHasChosen,
