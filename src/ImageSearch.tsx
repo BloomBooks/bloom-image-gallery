@@ -10,8 +10,12 @@ import {
   IImage,
   ISearchReport,
   ISearchResult,
+  failedForBeingOffline,
+  searchFailureMessage,
+  searchWithOneRetryWhenBusy,
 } from "./search-providers/imageProvider";
 import { SearchBar } from "./SearchBar";
+import { BusyCountdown } from "./BusyCountdown";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
 
 // Providers that catch their own failures (see failedSearch) resolve with an error and no
@@ -44,12 +48,26 @@ export const ImageSearch: React.FunctionComponent<{
   const [previousSearchTerm, setPreviousSearchTerm] = React.useState("");
   const [previousLanguage, setPreviousLanguage] = React.useState(props.lang);
 
+  // Seconds left before asking a busy source again; undefined when not waiting.
+  const [busySecondsLeft, setBusySecondsLeft] = React.useState<number>();
+  const [busyCountdown] = React.useState(
+    () => new BusyCountdown(setBusySecondsLeft)
+  );
+  // Numbers the searches, so that a search the user has replaced is ignored when it answers:
+  // its results are not shown and its busy answer starts no countdown. A search is replaced by
+  // the next search (choosing another language runs one) or by closing this pane, which App
+  // does whenever the user picks another source.
+  const currentSearch = React.useRef(0);
+  // Replaces the current search with none, stopping any countdown it started.
+  function abandonCurrentSearch(): void {
+    currentSearch.current += 1;
+    busyCountdown.cancel();
+  }
+  useEffect(() => () => abandonCurrentSearch(), []);
+
   const isOnline = useOnlineStatus();
-  // A local collection can fail to answer too, but that is not about the internet.
-  const isOfflineFailure = !!searchResult?.offline && !props.provider.local;
-  const errorMessage = isOfflineFailure
-    ? l10n("ImageLibrary.CannotReachSource", "Could not reach {0}. Check that this computer is connected to the internet.", props.provider.label)
-    : searchResult?.error;
+  const isOfflineFailure = failedForBeingOffline(searchResult, props.provider);
+  const errorMessage = searchFailureMessage(searchResult, props.provider, l10n);
 
   // Stamp each image with the provider it came from, so that the host can report where a chosen
   // image was found instead of having to guess from its URL.
@@ -80,14 +98,36 @@ export const ImageSearch: React.FunctionComponent<{
     }
   }
 
+  // Gets one page of results for the current search, asking a busy source once more after the
+  // wait it asked for, which counts down in front of the user. If the search is replaced before
+  // it answers, the returned promise never settles, and a busy answer starts no countdown.
+  function searchPage(
+    term: string,
+    pageZeroIndexed: number,
+    language: string
+  ): Promise<ISearchResult> {
+    const search = currentSearch.current;
+    const isCurrent = () => search === currentSearch.current;
+    return new Promise((resolve, reject) => {
+      searchWithOneRetryWhenBusy(
+        () => props.provider.search(term, pageZeroIndexed, language),
+        (seconds) =>
+          isCurrent() ? busyCountdown.wait(seconds) : new Promise<void>(() => {})
+      ).then(
+        (result) => isCurrent() && resolve(result),
+        (reason) => isCurrent() && reject(reason)
+      );
+    });
+  }
+
   function searchForImages(term: string, language: string): void {
+    abandonCurrentSearch();
     setIsLoading(true);
     setSearchCount((count) => count + 1);
     setLastRetrievedPageZeroIndexed(0);
     // Clear existing results immediately for new searches
     setSearchResult(undefined);
-    props.provider
-      .search(term, 0, language)
+    searchPage(term, 0, language)
       .then((result: ISearchResult) => {
         props.handleSelection(undefined);
         setSearchResult({ ...result, images: withProviderId(result.images) });
@@ -122,10 +162,10 @@ export const ImageSearch: React.FunctionComponent<{
       const nextPage = lastRetrievedPageZeroIndexed + 1;
       setIsLoading(true);
       // Don't clear existing results while loading more
-      props.provider
-        .search(previousSearchTerm, nextPage, previousLanguage)
+      searchPage(previousSearchTerm, nextPage, previousLanguage)
         .then((result: ISearchResult) => {
           setSearchResult({
+            ...result,
             images: [...searchResult.images, ...withProviderId(result.images)],
             // Keep the count. Leaving it out here is what used to make the "N images" label
             // vanish the moment the user scrolled far enough to load a second page: this
@@ -133,8 +173,6 @@ export const ImageSearch: React.FunctionComponent<{
             // provider does not report a total". Providers that do report one send it with
             // every page; falling back to the total we already had covers any that do not.
             totalImages: result.totalImages ?? searchResult.totalImages,
-            error: result.error,
-            offline: result.offline,
           });
           // A provider that caught its own failure resolves rather than rejecting. Stay on the
           // page before it, so that scrolling again (say, once back online) retries the page
@@ -144,12 +182,11 @@ export const ImageSearch: React.FunctionComponent<{
         })
         .catch((reason) => {
           console.log(`Image search failed: ${reason}`);
-          const failure = failedSearch(props.provider.label, reason);
           // Keep the images we already have; just say why there are no more.
           setSearchResult({
-            ...searchResult,
-            error: failure.error,
-            offline: failure.offline,
+            ...failedSearch(props.provider.label, reason),
+            images: searchResult.images,
+            totalImages: searchResult.totalImages,
           });
           setIsLoading(false);
         });
@@ -229,6 +266,11 @@ export const ImageSearch: React.FunctionComponent<{
         {!props.provider.local && !isOnline && !isOfflineFailure && (
           <Alert severity="warning" sx={{ marginTop: 2 }}>
             {l10n("ImageLibrary.ComputerSeemsOffline", "This computer seems to be offline. Searching {0} needs an internet connection.", props.provider.label)}
+          </Alert>
+        )}
+        {busySecondsLeft !== undefined && (
+          <Alert severity="info" sx={{ marginTop: 2 }}>
+            {l10n("ImageLibrary.SourceBusy", "{0} is busy. Trying again in {1} seconds…", props.provider.label, `${busySecondsLeft}`)}
           </Alert>
         )}
         {searchResult?.totalImages !== undefined && (

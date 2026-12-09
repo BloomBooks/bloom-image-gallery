@@ -22,7 +22,6 @@ function startDiscovery(options: {
   const finished = discoverSources({
     localCollectionsBaseUrl: "http://localhost:8089/bloom/api/imageGallery",
     initialProviderId: options.initialProviderId,
-    onReadyStateChange: () => {},
     addSource: (provider) => added.push(provider),
     userHasChosen: options.userHasChosen,
     openOn: (provider) => opened.push(provider),

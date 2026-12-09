@@ -1,7 +1,7 @@
 import { Alert, Typography } from "@mui/material";
 import axios from "axios";
 import React, { PropsWithChildren } from "react";
-import { useL10n } from "../localization";
+import { L10nFunc, useL10n } from "../localization";
 import { BloomMediaMetadata } from "../../common/bloomMediaMetadata";
 
 export interface ISearchProvider {
@@ -19,7 +19,6 @@ export interface ISearchProvider {
   ): Promise<ISearchResult>;
   checkReadiness?(): Promise<ISearchProvider>;
   aboutComponent?(): JSX.Element;
-  onReadyStateChange?: () => void;
 }
 
 export interface ISearchResult {
@@ -29,6 +28,26 @@ export interface ISearchResult {
   // Set when the source could not be reached at all, which almost always means this computer
   // is offline. The gallery then shows the user a translated message instead of `error`.
   offline?: boolean;
+  // Set when the source is busy and asked us to wait this many seconds before asking again.
+  retryAfterSeconds?: number;
+}
+
+// The longest the gallery waits for a busy source before asking again. A source may ask for
+// longer (Bloom's gateway allows up to an hour), but nobody watches a countdown that long.
+const kMaxBusyWaitSeconds = 60;
+
+// Runs a search, and if the source says it is busy, waits as long as it asked (at most
+// kMaxBusyWaitSeconds) and runs the search once more. `wait` is where the gallery counts down
+// for the user. A source that is still busy the second time gets no further retry: its
+// result, error and all, is returned.
+export async function searchWithOneRetryWhenBusy(
+  search: () => Promise<ISearchResult>,
+  wait: (seconds: number) => Promise<void>
+): Promise<ISearchResult> {
+  const result = await search();
+  if (result.retryAfterSeconds === undefined) return result;
+  await wait(Math.min(result.retryAfterSeconds, kMaxBusyWaitSeconds));
+  return search();
 }
 
 // True when a request failed without the server answering at all: an axios error with no
@@ -47,6 +66,30 @@ export function failedSearch(sourceName: string, error: unknown): ISearchResult 
     error: `Failed to fetch images from ${sourceName}: ${error}`,
     offline: isNetworkError(error),
   };
+}
+
+// Whether a search failed because its online source could not be reached. A local collection
+// can fail to answer too, but that is not about the internet.
+export function failedForBeingOffline(
+  result: ISearchResult | undefined,
+  source: Pick<ISearchProvider, "local">
+): boolean {
+  return !!result?.offline && !source.local;
+}
+
+// What the gallery tells the user about a search that failed, or undefined if it did not fail.
+// A source that is still busy after the gallery's one retry gets a message of its own, instead
+// of the untranslated error text.
+export function searchFailureMessage(
+  result: ISearchResult | undefined,
+  source: Pick<ISearchProvider, "label" | "local">,
+  l10n: L10nFunc
+): string | undefined {
+  if (failedForBeingOffline(result, source))
+    return l10n("ImageLibrary.CannotReachSource", "Could not reach {0}. Check that this computer is connected to the internet.", source.label);
+  if (result?.retryAfterSeconds !== undefined)
+    return l10n("ImageLibrary.SourceStillBusy", "{0} is still busy. Please try again in a few minutes.", source.label);
+  return result?.error;
 }
 
 // What the host is told about a completed search, so that it can record what people search

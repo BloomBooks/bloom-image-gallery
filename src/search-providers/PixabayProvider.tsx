@@ -8,11 +8,27 @@ import {
   ProviderSummary,
   StandardDisclaimer,
 } from "./imageProvider";
-import { Alert, IconButton, InputAdornment, TextField } from "@mui/material";
-import { ContentPaste as ContentPasteIcon } from "@mui/icons-material";
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Alert,
+  IconButton,
+  InputAdornment,
+  TextField,
+} from "@mui/material";
+import {
+  ContentPaste as ContentPasteIcon,
+  ExpandMore as ExpandMoreIcon,
+} from "@mui/icons-material";
 import React, { useState } from "react";
 import { useLocalStorageString } from "./useLocalStorageString";
 import { interpolateJsx, useL10n } from "../localization";
+import {
+  gatewayBusyRetryAfterSeconds,
+  gatewayRequestUrl,
+  kDefaultGatewayBaseUrl,
+} from "./bloomGateway";
 
 // We download largeImageURL, which Pixabay's API docs (https://pixabay.com/api/docs/)
 // describe as scaled to a maximum width or height of 1280px. The search results only give
@@ -22,6 +38,36 @@ import { interpolateJsx, useL10n } from "../localization";
 // Ordinary API keys can't get anything bigger: imageURL and fullHDURL require accounts
 // approved for full API access.
 const kLargeImageMaxDimension = 1280;
+
+// How many images Pixabay returns per page. The gateway asks Pixabay for the same number.
+const kPerPage = 20;
+
+// The URL for a Pixabay API request. With the user's own key we call Pixabay directly; without
+// one we go through Bloom's gateway, which adds the key, safe search and page size, and passes
+// back Pixabay's JSON unchanged.
+export function pixabayRequestUrl(
+  params: Record<string, string>,
+  gatewayBaseUrl: string
+): string {
+  const ownKey = ownPixabayKey();
+  if (!ownKey) {
+    return gatewayRequestUrl(gatewayBaseUrl, "pixabay", params);
+  }
+  const direct: Record<string, string> = { key: ownKey, ...params };
+  if (direct.q !== undefined) {
+    direct.safesearch = "true";
+    direct.per_page = `${kPerPage}`;
+  }
+  return `https://pixabay.com/api/?${new URLSearchParams(direct)}`;
+}
+
+// Where the gallery keeps the Pixabay key the user entered (or the host supplied).
+const kKeyStorageName = "pixabayApiKey";
+
+// The Pixabay key the user entered (or the host supplied), or null when there is none.
+export function ownPixabayKey(): string | null {
+  return localStorage.getItem(kKeyStorageName) || null;
+}
 
 // The size Pixabay serves an image at when it scales it so neither side exceeds
 // maxDimension. It never enlarges a smaller image.
@@ -42,56 +88,42 @@ export class Pixabay implements ISearchProvider {
   public id = "pixabay";
   public logo = logo;
   private totalHits: number = 0;
-  onReadyStateChange?: () => void;
-  private readonly initialKey?: string;
   private readonly onKeyChange?: (key: string) => void;
+  private readonly gatewayBaseUrl: string;
 
-  constructor(options?: { initialKey?: string; onKeyChange?: (key: string) => void }) {
-    this.initialKey = options?.initialKey;
+  constructor(options?: {
+    initialKey?: string;
+    onKeyChange?: (key: string) => void;
+    gatewayBaseUrl?: string;
+  }) {
     this.onKeyChange = options?.onKeyChange;
+    this.gatewayBaseUrl = options?.gatewayBaseUrl ?? kDefaultGatewayBaseUrl;
     // Seed localStorage from the host-provided key only if it was never set (null).
     // If the user explicitly cleared it (empty string), respect that choice.
-    if (options?.initialKey && localStorage.getItem("pixabayApiKey") === null) {
-      localStorage.setItem("pixabayApiKey", options.initialKey);
+    if (options?.initialKey && localStorage.getItem(kKeyStorageName) === null) {
+      localStorage.setItem(kKeyStorageName, options.initialKey);
     }
   }
 
-  get isReady(): boolean {
-    const stored = localStorage.getItem("pixabayApiKey");
-    // null  = never set → fall back to host-provided key
-    // ""    = deliberately cleared by user → treat as not ready
-    return stored === null ? !!this.initialKey : !!stored;
-  }
+  // Pixabay needs no key of the user's own: without one, searches go through Bloom's gateway.
+  public readonly isReady = true;
 
   public async search(
     searchTerm: string,
     pageZeroIndexed: number,
     language: string
   ): Promise<ISearchResult> {
-    const key = localStorage.getItem("pixabayApiKey");
-    if (!key) {
-      return {
-        images: [],
-        // Not translated: not worth it for an error condition we never expect the user to see.
-        error: "Could not get a Pixabay API key",
-      };
-    }
-
-    const perPage = 20;
     // Check if we've already received all available results
-    if (this.totalHits > 0 && pageZeroIndexed * perPage >= this.totalHits) {
+    if (this.totalHits > 0 && pageZeroIndexed * kPerPage >= this.totalHits) {
       return { images: [] };
     }
 
-    const term = encodeURIComponent(searchTerm);
-    const imageType = "illustration";
     try {
       const response = await axios.get<PixabayResponse>(
-        `https://pixabay.com/api/?` +
-          `key=${key}` +
-          `&safesearch=true&q=${term}` +
-          `&page=${pageZeroIndexed + 1}&per_page=${perPage}`
-        //+ `&image_type=${imageType}`
+        pixabayRequestUrl(
+          { q: searchTerm, page: `${pageZeroIndexed + 1}` },
+          this.gatewayBaseUrl
+        )
       );
 
       // Store the total hits for pagination
@@ -130,16 +162,20 @@ export class Pixabay implements ISearchProvider {
         ),
       };
     } catch (error) {
-      console.error("Pixabay search failed:", error);
-      return failedSearch("Pixabay", error);
+      // Not the error object itself: its request URL can hold the user's own key.
+      console.error(`Pixabay search failed: ${error}`);
+      return {
+        ...failedSearch("Pixabay", error),
+        retryAfterSeconds: gatewayBusyRetryAfterSeconds(error),
+      };
     }
   }
 
   public aboutComponent(): JSX.Element {
     const l10n = useL10n();
-    const [apiKey, setApiKey] = useLocalStorageString("pixabayApiKey");
+    const [apiKey, setApiKey] = useLocalStorageString(kKeyStorageName);
     const [keyInTextField, setKeyInTextField] = useState(
-      localStorage.getItem("pixabayApiKey") || ""
+      ownPixabayKey() ?? ""
     );
 
     return (
@@ -147,77 +183,81 @@ export class Pixabay implements ISearchProvider {
         <ProviderSummary title={l10n("ImageLibrary.AboutPixabay", "About Pixabay")}>
           {l10n("ImageLibrary.PixabayDescription", "Pixabay is a large collection of images that may be used for free without attribution.")}
         </ProviderSummary>
-        {!apiKey && (
-          <Alert severity="info" sx={{ marginBottom: 2 }}>
-            {l10n("ImageLibrary.PixabayApiKeyInstructions", "To use Pixabay, you need an API key:")}
-            <ol>
-              <li>
-                {interpolateJsx(
-                  l10n("ImageLibrary.PixabayOrIfLoggedIn", "{0} or, if already logged in, {1}"),
-                  [
-                    <a
-                      key="login"
-                      href="https://pixabay.com/accounts/login/?next=/api/docs/%2523api_search_images"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {l10n("ImageLibrary.PixabayLogIn", "Log in to Pixabay")}
-                    </a>,
-                    <a
-                      key="api-key"
-                      href="https://pixabay.com/api/docs/#api_search_images"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {l10n("ImageLibrary.PixabayGoToApiKeyPage", "go to the API key page")}
-                    </a>,
-                  ]
-                )}
-              </li>
-              <li>{l10n("ImageLibrary.PixabayFindKey", 'Copy the API key shown on that page, next to "Your API key:"')}</li>
-              <li>{l10n("ImageLibrary.PixabayStep4", "Paste it below")}</li>
-            </ol>
-          </Alert>
-        )}
-        <TextField
-          label={l10n("ImageLibrary.PixabayApiKeyLabel", "Pixabay API Key")}
-          value={keyInTextField}
-          onChange={(e) => setKeyInTextField(e.target.value)}
-          onBlur={() => {
-            const trimmedKey = keyInTextField.trim();
-            if (trimmedKey) {
-              setApiKey(trimmedKey);
-            } else {
-              setApiKey("");
-            }
-            setKeyInTextField(trimmedKey);
-            this.onKeyChange?.(trimmedKey);
-            this.onReadyStateChange?.();
-          }}
-          fullWidth
-          sx={{ marginBottom: 2 }}
-          InputProps={{
-            endAdornment: (
-              <InputAdornment position="end">
-                <IconButton
-                  aria-label={l10n("ImageLibrary.PasteApiKeyFromClipboard", "Paste API key from clipboard")}
-                  title={l10n("EditTab.PasteButton", "Paste")}
-                  edge="end"
-                  onClick={async () => {
-                    const text = (await navigator.clipboard.readText()).trim();
-                    setKeyInTextField(text);
-                    setApiKey(text);
-                    this.onKeyChange?.(text);
-                    this.onReadyStateChange?.();
-                  }}
-                >
-                  <ContentPasteIcon />
-                </IconButton>
-              </InputAdornment>
-            ),
-          }}
-        />
         <StandardDisclaimer />
+        <Accordion
+          disableGutters
+          elevation={0}
+          sx={{ backgroundColor: "transparent", "&::before": { display: "none" } }}
+        >
+          <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ paddingLeft: 0 }}>
+            {l10n("ImageLibrary.More", "More")}
+          </AccordionSummary>
+          <AccordionDetails sx={{ paddingLeft: 0, paddingRight: 0 }}>
+            {!apiKey && (
+              <Alert severity="info" sx={{ marginBottom: 2 }}>
+                {l10n("ImageLibrary.PixabayOwnApiKeyInstructions", "This search normally uses Bloom's own API key. If you encounter problems, you have the option of searching Pixabay with your own API key:")}
+                <ol>
+                  <li>
+                    {interpolateJsx(
+                      l10n("ImageLibrary.PixabayOrIfLoggedIn", "{0} or, if already logged in, {1}"),
+                      [
+                        <a
+                          key="login"
+                          href="https://pixabay.com/accounts/login/?next=/api/docs/%2523api_search_images"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {l10n("ImageLibrary.PixabayLogIn", "Log in to Pixabay")}
+                        </a>,
+                        <a
+                          key="api-key"
+                          href="https://pixabay.com/api/docs/#api_search_images"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {l10n("ImageLibrary.PixabayGoToApiKeyPage", "go to the API key page")}
+                        </a>,
+                      ]
+                    )}
+                  </li>
+                  <li>{l10n("ImageLibrary.PixabayFindKey", 'Copy the API key shown on that page, next to "Your API key:"')}</li>
+                  <li>{l10n("ImageLibrary.PixabayStep4", "Paste it below")}</li>
+                </ol>
+              </Alert>
+            )}
+            <TextField
+              label={l10n("ImageLibrary.PixabayApiKeyLabel", "Pixabay API Key")}
+              value={keyInTextField}
+              onChange={(e) => setKeyInTextField(e.target.value)}
+              onBlur={() => {
+                const trimmedKey = keyInTextField.trim();
+                setApiKey(trimmedKey);
+                setKeyInTextField(trimmedKey);
+                this.onKeyChange?.(trimmedKey);
+              }}
+              fullWidth
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <IconButton
+                      aria-label={l10n("ImageLibrary.PasteApiKeyFromClipboard", "Paste API key from clipboard")}
+                      title={l10n("EditTab.PasteButton", "Paste")}
+                      edge="end"
+                      onClick={async () => {
+                        const text = (await navigator.clipboard.readText()).trim();
+                        setKeyInTextField(text);
+                        setApiKey(text);
+                        this.onKeyChange?.(text);
+                      }}
+                    >
+                      <ContentPasteIcon />
+                    </IconButton>
+                  </InputAdornment>
+                ),
+              }}
+            />
+          </AccordionDetails>
+        </Accordion>
       </>
     );
   }

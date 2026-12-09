@@ -12,9 +12,8 @@ export interface IDiscoverSourcesOptions extends Pick<
   | "initialProviderId"
   | "initialProviderKeys"
   | "onProviderKeysChange"
+  | "gatewayBaseUrl"
 > {
-  /** Called when a source becomes usable or stops being usable (Pixabay's API key). */
-  onReadyStateChange: () => void;
   /** Called for each source as it is found, so that the sidebar can list it at once. */
   addSource: (provider: ISearchProvider) => void;
   /** True once the user has picked a file or a source. */
@@ -26,7 +25,7 @@ export interface IDiscoverSourcesOptions extends Pick<
 /**
  * Finds the gallery's sources: the online ones at once, then the collections installed on this
  * computer, which the host lists over HTTP. Then it opens the gallery on the source the host asked
- * for, if it is there and usable (Pixabay needs a key), and otherwise on Openverse.
+ * for, if it is there and usable, and otherwise on Openverse.
  *
  * The list of local collections can take most of a second, and the user may pick a file or a
  * source while it comes. Opening a source then would throw their choice away (ImageSearch clears
@@ -39,8 +38,8 @@ export async function discoverSources(
     initialKey: options.initialProviderKeys?.pixabay,
     onKeyChange: (key) =>
       options.onProviderKeysChange?.({ version: 1, pixabay: key }),
+    gatewayBaseUrl: options.gatewayBaseUrl,
   });
-  pixabay.onReadyStateChange = options.onReadyStateChange;
   const sources: ISearchProvider[] = [];
   const found = (provider: ISearchProvider) => {
     options.addSource(provider);

@@ -1,20 +1,27 @@
 import { MetadataProvider, getStandardizedLicense } from "./metadata-provider";
 import { BloomMetadata } from "./bloomMediaMetadata";
-import { PixabayImage } from "../search-providers/PixabayProvider";
+import {
+  PixabayImage,
+  pixabayRequestUrl,
+} from "../search-providers/PixabayProvider";
+import { kDefaultGatewayBaseUrl } from "../search-providers/bloomGateway";
 import axios from "axios";
 import { IImage } from "../search-providers/imageProvider";
 
 //
 // !!!!!!!!!!!!!!!!!!!!
-// It's important to remember that the biggest use of the browser extension is to get images from Pixabay without having enter an api key.
-// But without the key, this provider can't get metadata from Pixabay, either. So it's easy to forget that this isn't actually
-// a problem-solver. Maybe a convienence?
+// Without a Pixabay key of the user's own, this looks the image up through Bloom's gateway.
 //
 // For pixabay, we don't need to credit anyone (it was originally CC0, and the new license also doesn't talk about attribution),
 // so that's sad but ok. The extension itself could scrape out the user name and put it in the credits field, though user names
 // also aren't that great for attribution.
 // !!!!!!!!!!!!!!!!!!!!
 export class PixabayMetadataProvider implements MetadataProvider {
+  // gatewayBaseUrl is the host's gateway, the same one the Pixabay search provider uses.
+  constructor(
+    private readonly gatewayBaseUrl: string = kDefaultGatewayBaseUrl
+  ) {}
+
   public canHandleDownload(url: string): boolean {
     return url.includes("pixabay.com");
   }
@@ -32,16 +39,14 @@ export class PixabayMetadataProvider implements MetadataProvider {
   private async fetchImageDetails(
     imageId: string
   ): Promise<PixabayImage | null> {
-    const key = localStorage.getItem("pixabayApiKey");
-    if (!key) return null;
-
     try {
       const response = await axios.get<{ hits: PixabayImage[] }>(
-        `https://pixabay.com/api/?key=${key}&id=${imageId}`
+        pixabayRequestUrl({ id: imageId }, this.gatewayBaseUrl)
       );
       return response.data.hits[0] || null;
     } catch (error) {
-      console.error("Failed to fetch Pixabay image details:", error);
+      // Not the error object itself: its request URL can hold the user's own key.
+      console.error(`Failed to fetch Pixabay image details: ${error}`);
       return null;
     }
   }
