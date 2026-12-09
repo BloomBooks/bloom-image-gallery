@@ -26,7 +26,7 @@ import { useLocalStorageString } from "./useLocalStorageString";
 import { interpolateJsx, useL10n } from "../localization";
 import {
   gatewayBusyRetryAfterSeconds,
-  gatewayNeedsLogin,
+  gatewayRefusal,
   gatewayRequest,
   IBloomGateway,
   kDefaultGateway,
@@ -174,7 +174,7 @@ export class Pixabay implements ISearchProvider {
       return {
         ...failedSearch("Pixabay", error),
         retryAfterSeconds: gatewayBusyRetryAfterSeconds(error),
-        needsLogin: request.viaGateway && gatewayNeedsLogin(error),
+        gatewayRefusal: request.viaGateway ? gatewayRefusal(error) : undefined,
       };
     }
   }

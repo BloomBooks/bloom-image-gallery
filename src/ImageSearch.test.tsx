@@ -18,6 +18,8 @@ import { stubObservers } from "./stubObservers";
 
 const kLoginMessage =
   /To search Pixabay with Bloom's API key, log in to Bloom Library/;
+const kBlockedMessage =
+  /This Bloom Library account cannot search Pixabay with Bloom's API key/;
 
 // A source whose searches answer with whatever the test queues, and then with no images.
 function fakeSource(...answers: ISearchResult[]) {
@@ -36,7 +38,13 @@ function fakeSource(...answers: ISearchResult[]) {
 const kNeedsLogin: ISearchResult = {
   images: [],
   error: "Failed to fetch images from Pixabay: 401",
-  needsLogin: true,
+  gatewayRefusal: "needsLogin",
+};
+
+const kBlocked: ISearchResult = {
+  images: [],
+  error: "Failed to fetch images from Pixabay: 403",
+  gatewayRefusal: "blocked",
 };
 
 type Props = React.ComponentProps<typeof ImageSearch>;
@@ -62,7 +70,7 @@ function searchFor(term: string) {
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
 }
 
-describe("ImageSearch when the gateway needs a Bloom Library login", () => {
+describe("ImageSearch when the gateway refuses a search", () => {
   beforeEach(() => {
     stubObservers();
   });
@@ -81,6 +89,25 @@ describe("ImageSearch when the gateway needs a Bloom Library login", () => {
     expect(
       screen.queryByRole("button", { name: "Log in to Bloom Library" })
     ).toBeNull();
+  });
+
+  it("says the account cannot use Bloom's key, with no login button, when the gateway blocks it", async () => {
+    const { provider, search } = fakeSource(
+      kBlocked,
+      { images: [], totalImages: 0 }
+    );
+    const view = renderSearch({ provider, onBloomLibraryLogin: () => {} });
+    searchFor("cat");
+    expect(await screen.findByText(kBlockedMessage)).toBeTruthy();
+    expect(screen.queryByText(kLoginMessage)).toBeNull();
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Log in to Bloom Library" })
+    ).toBeNull();
+    // Logging in as someone else may be allowed, so a different token asks again.
+    view.rerender({ bloomSessionToken: "r:other-account" });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(kBlockedMessage)).toBeNull());
   });
 
   it("asks the host to log in when the user clicks the login button", async () => {

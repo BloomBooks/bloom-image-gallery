@@ -41,6 +41,8 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "ImageLibrary.AboutArtOfReading": "About Art of Reading",
   "ImageLibrary.AboutOpenVerse": "About Openverse",
   "ImageLibrary.AboutPixabay": "About Pixabay",
+  "ImageLibrary.AccountCannotUseBloomKey":
+    'This Bloom Library account cannot search {0} with Bloom\'s API key. You can use your own API key, under "More" on the right.',
   "ImageLibrary.ArtOfReadingDescription":
     "International Illustrations: Art of Reading 3.0 is a collection of over 11,000 images. The collection is designed for use in the preparation of a wide variety of literacy and educational materials, such as shellbooks, primers, news-sheets, posters, and other culturally appropriate materials. These images are black and white line drawings collected from SIL and national artists from around the world.",
   "ImageLibrary.ArtOfReadingNotReadyInstructions":

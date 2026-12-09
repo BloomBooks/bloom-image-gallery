@@ -176,22 +176,29 @@ describe("Pixabay search", () => {
     expect(JSON.stringify(get.mock.calls)).not.toContain("r:token");
   });
 
-  it("reports that a login is needed when the gateway answers 401", async () => {
-    get.mockRejectedValue(answeredError(401, { code: "loginRequired" }));
+  // The error codes that come with these answers are not settled, so only the status counts.
+  it.each([
+    [401, "needsLogin"],
+    [403, "blocked"],
+  ])("reads a gateway %i as the refusal %s, whatever its error code", async (status, refusal) => {
+    get.mockRejectedValue(answeredError(status, { code: "someCodeNotYetSettled" }));
     const pixabay = new Pixabay();
     const result = await pixabay.search("cat", 0, "en");
-    expect(result.needsLogin).toBe(true);
+    expect(result.gatewayRefusal).toBe(refusal);
     expect(result.images).toEqual([]);
-    // The gallery shows its own message, with a login button, instead of the error text.
+    // The gallery shows its own message instead of the error text.
     expect(searchFailureMessage(result, pixabay, defaultL10n)).toBeUndefined();
   });
 
-  it("does not ask for a Bloom Library login when Pixabay itself answers 401", async () => {
-    get.mockRejectedValue(answeredError(401, "[ERROR 401]"));
-    const result = await new Pixabay({ initialKey: "my-key" }).search("cat", 0, "en");
-    expect(result.needsLogin).toBe(false);
-    expect(result.error).toBeTruthy();
-  });
+  it.each([401, 403])(
+    "does not blame the Bloom Library login when Pixabay itself answers %i",
+    async (status) => {
+      get.mockRejectedValue(answeredError(status, `[ERROR ${status}]`));
+      const result = await new Pixabay({ initialKey: "my-key" }).search("cat", 0, "en");
+      expect(result.gatewayRefusal).toBeUndefined();
+      expect(result.error).toBeTruthy();
+    }
+  );
 
   it("treats an unknown error code as unavailable, with no wait", async () => {
     get.mockRejectedValue(answeredError(503, { code: "somethingNew" }));

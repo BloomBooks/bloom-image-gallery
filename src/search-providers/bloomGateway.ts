@@ -24,10 +24,18 @@ export const kDefaultGateway: IBloomGateway = {
   getSessionToken: () => undefined,
 };
 
-// True when a failed gateway request was refused because the user is not logged in to Bloom
-// Library, or their login has expired.
-export function gatewayNeedsLogin(error: unknown): boolean {
-  return axios.isAxiosError(error) && error.response?.status === 401;
+// Why the gateway refused to serve the user: "needsLogin" when they are not logged in to Bloom
+// Library or their login has expired (401), "blocked" when their account may not use Bloom's
+// keys (403).
+export type GatewayRefusal = "needsLogin" | "blocked";
+
+// Why the gateway refused a failed request, or undefined when the failure is not a refusal. This
+// goes by the HTTP status alone: the error codes that come with these answers are not settled.
+export function gatewayRefusal(error: unknown): GatewayRefusal | undefined {
+  if (!axios.isAxiosError(error)) return undefined;
+  if (error.response?.status === 401) return "needsLogin";
+  if (error.response?.status === 403) return "blocked";
+  return undefined;
 }
 
 // A request to one of the gateway's services, which passes the service's own JSON back

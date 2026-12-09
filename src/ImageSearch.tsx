@@ -34,9 +34,9 @@ export const ImageSearch: React.FunctionComponent<{
   onLanguageChange?: (lang: string) => void;
   // Called once per search (not per page) with what was searched for and what came back.
   onSearch?: (report: ISearchReport) => void;
-  // The user's Bloom Library session token, or undefined when they are not logged in. When a
-  // search failed for want of a login and this is a token other than the one the search was
-  // sent with, the search runs again.
+  // The user's Bloom Library session token, or undefined when they are not logged in. When the
+  // gateway refused a search (no login, or an account that may not use Bloom's keys) and this is
+  // a token other than the one the search was sent with, the search runs again.
   bloomSessionToken?: string;
   // Asks the host to log the user in to Bloom Library. Without it, the gallery still says a
   // login is needed but offers no button.
@@ -173,13 +173,13 @@ export const ImageSearch: React.FunctionComponent<{
       });
   }
 
-  // Once the user logs in, ask again for the page that the gateway refused, so that its results
-  // appear without the user having to search again: the first page, or the next page after the
-  // images already shown. The login may finish before or after the refusal arrives, so this
-  // compares the token now with the one the refused request was sent with.
+  // Once the user logs in, or logs in as someone else, ask again for the page that the gateway
+  // refused, so that its results appear without the user having to search again: the first
+  // page, or the next page after the images already shown. The login may finish before or after
+  // the refusal arrives, so this compares the token now with the one the refused request carried.
   useEffect(() => {
     if (
-      !searchResult?.needsLogin ||
+      !searchResult?.gatewayRefusal ||
       isLoading ||
       !props.bloomSessionToken ||
       props.bloomSessionToken === sessionTokenOfRequest.current
@@ -305,11 +305,12 @@ export const ImageSearch: React.FunctionComponent<{
             {l10n("ImageLibrary.SourceBusy", "{0} is busy. Trying again in {1} seconds…", props.provider.label, `${busySecondsLeft}`)}
           </Alert>
         )}
-        {searchResult?.needsLogin && (
+        {searchResult?.gatewayRefusal && (
           <Alert
             severity="info"
             sx={{ marginTop: 2 }}
             action={
+              searchResult.gatewayRefusal === "needsLogin" &&
               props.onBloomLibraryLogin && (
                 <Button
                   color="inherit"
@@ -321,7 +322,9 @@ export const ImageSearch: React.FunctionComponent<{
               )
             }
           >
-            {l10n("ImageLibrary.SourceNeedsBloomLogin", "To search {0} with Bloom's API key, log in to Bloom Library. Or you can use your own API key, under \"More\" on the right.", props.provider.label)}
+            {searchResult.gatewayRefusal === "needsLogin"
+              ? l10n("ImageLibrary.SourceNeedsBloomLogin", "To search {0} with Bloom's API key, log in to Bloom Library. Or you can use your own API key, under \"More\" on the right.", props.provider.label)
+              : l10n("ImageLibrary.AccountCannotUseBloomKey", "This Bloom Library account cannot search {0} with Bloom's API key. You can use your own API key, under \"More\" on the right.", props.provider.label)}
           </Alert>
         )}
         {searchResult?.totalImages !== undefined && (
@@ -346,9 +349,9 @@ export const ImageSearch: React.FunctionComponent<{
           handleSelection={props.handleSelection}
           isLoading={isLoading}
           error={errorMessage}
-          // Until the user logs in, more pages would only be refused again.
+          // Until the host gives a different token, more pages would only be refused again.
           onBottomReached={
-            searchResult?.needsLogin ? undefined : () => loadNextPage()
+            searchResult?.gatewayRefusal ? undefined : () => loadNextPage()
           }
           selectedImageKey={props.selectedImageKey}
           searchId={searchCount}

@@ -70,8 +70,9 @@ export interface IImageGalleryProps {
   gatewayBaseUrl?: string;
   /** The user's Bloom Library (Parse) session token, or undefined when they are not logged in.
    *  Sent to the gateway (never to a source called with the user's own key) in the
-   *  kBloomSessionTokenHeader header. The host may change it while the gallery is open: after
-   *  a login, a search that the gateway refused for want of one runs again. */
+   *  kBloomSessionTokenHeader header. The host may change it while the gallery is open: a
+   *  search that the gateway refused (no login, or an account that may not use Bloom's keys)
+   *  runs again with the new token. */
   bloomSessionToken?: string;
   /** Called when the user clicks the button to log in to Bloom Library, which the gallery shows
    *  when the gateway refuses a search because the user is not logged in. The host starts its
