@@ -20,21 +20,14 @@ import { createTheme, ThemeProvider, alpha } from "@mui/material/styles";
 import { Folder as FolderIcon } from "@mui/icons-material";
 import { ImageDetails } from "./ImageDetails";
 import { ImageSearch, About } from "./ImageSearch";
-import { Pixabay } from "./search-providers/PixabayProvider";
-import { OpenVerse } from "./search-providers/OpenVerseProvider";
-// import { Europeana } from "./search-providers/EuropeanaProvider";
-// import { WikipediaProvider } from "./search-providers/WikipediaProvider";
-// import { BrowserExtensionQueueProvider } from "./search-providers/BrowserExtensionHistoryProvider";
 import {
   ISearchProvider,
   IImage,
   ISearchReport,
   StandardDisclaimer,
 } from "./search-providers/imageProvider";
-import { ArtOfReadingProvider } from "./search-providers/ArtOfReadingProvider";
-import { basePathPrefix, port } from "../common/locations";
-import axios from "axios";
 import { IProviderKeysV1 } from "../common/bloomMediaMetadata";
+import { discoverSources } from "./discoverSources";
 
 const drawerWidth = 216;
 
@@ -97,68 +90,18 @@ function App(props: IImageGalleryProps) {
     });
   };
 
+  // Set when the user picks a file or a source, so that the source the gallery opens on,
+  // which is chosen only once the local collections are listed, does not replace their choice.
+  const userHasChosenRef = useRef(false);
+
   // Initialize built-in providers
   useEffect(() => {
-    const initProviders = async () => {
-      const pixabay = new Pixabay({
-        initialKey: props.initialProviderKeys?.pixabay,
-        onKeyChange: (key) =>
-          props.onProviderKeysChange?.({ version: 1, pixabay: key }),
-        gatewayBaseUrl: props.gatewayBaseUrl,
-      });
-      const openVerse = new OpenVerse();
-      addToImageProviders(openVerse);
-      addToImageProviders(pixabay);
-      const sources: ISearchProvider[] = [openVerse, pixabay];
-      // addToImageProviders(new WikipediaProvider());
-      // Discover local image collections (e.g. Art of Reading) from the host.
-      // Each collection becomes its own provider entry.
-      const collectionsBaseUrl =
-        props.localCollectionsBaseUrl ??
-        `http://localhost:${port}${basePathPrefix}`;
-      try {
-        const response = await axios.get(
-          `${collectionsBaseUrl}/local-collections/collections`
-        );
-        type CollectionMeta = {
-          name: string;
-          licenseUrl?: string;
-          credits?: string;
-        };
-        const { collections, languages } = response.data as {
-          // The server returns objects {name, licenseUrl, credits}; accept plain strings
-          // too for backward compatibility with older dev servers.
-          collections: (CollectionMeta | string)[];
-          languages?: string[];
-        };
-        for (const item of collections) {
-          const name = typeof item === "string" ? item : item.name;
-          const licenseUrl = typeof item === "object" ? item.licenseUrl : undefined;
-          const credits = typeof item === "object" ? item.credits : undefined;
-          const provider = new ArtOfReadingProvider(
-            name,
-            collectionsBaseUrl,
-            licenseUrl,
-            credits
-          );
-          provider.isReady = true;
-          provider.languages = languages ?? ["en"];
-          addToImageProviders(provider);
-          sources.push(provider);
-        }
-      } catch {
-        // No local collections available (e.g. server not running in dev).
-      }
-      // Open on the source the host asked for if it is there and usable,
-      // otherwise on Openverse; unless the user has already picked a source while waiting.
-      const initial =
-        sources.find((p) => p.id === props.initialProviderId && p.isReady) ??
-        openVerse;
-      setSelectedProvider((current) => current ?? initial);
-      // addToImageProviders(new BrowserExtensionQueueProvider(props.gatewayBaseUrl));
-      // addToImageProviders(await new Europeana().checkReadiness());
-    };
-    initProviders();
+    discoverSources({
+      ...props,
+      addSource: addToImageProviders,
+      userHasChosen: () => userHasChosenRef.current,
+      openOn: setSelectedProvider,
+    });
   }, []); // Only run once on mount
 
   const [selectedProvider, setSelectedProvider] = useState<
@@ -203,6 +146,7 @@ function App(props: IImageGalleryProps) {
       });
     }
     if (image) {
+      userHasChosenRef.current = true;
       setSelectedProvider(undefined);
       // However the file was chosen -- by the host or by our fallback input -- it came off disk.
       setSelectedImage({ ...image, providerId: image.providerId ?? "local-disk" });
@@ -218,6 +162,7 @@ function App(props: IImageGalleryProps) {
     // a no-op for the user, and reporting it would let one person clicking Pixabay three times
     // look like three people meeting its "you need an API key" wall.
     const changed = provider.id !== selectedProvider?.id;
+    userHasChosenRef.current = true;
     setSelectedProvider(provider);
     if (changed) {
       props.onProviderSelected?.({
