@@ -7,6 +7,17 @@ import {
   searchWithOneRetryWhenBusy,
 } from "./imageProvider";
 import { defaultL10n } from "../localization";
+import {
+  IBloomGateway,
+  kBloomSessionTokenHeader,
+  kDefaultGateway,
+} from "./bloomGateway";
+
+// The production gateway, with a user logged in to Bloom Library.
+const loggedIn = (token: string): IBloomGateway => ({
+  ...kDefaultGateway,
+  getSessionToken: () => token,
+});
 import { PixabayMetadataProvider } from "../metadata-providers/Pixabay-metadata-provider";
 
 describe("scaledToFit", () => {
@@ -52,6 +63,12 @@ function loggedErrors(spy: ReturnType<typeof vi.spyOn>): string {
   return JSON.stringify(spy.mock.calls);
 }
 
+// The headers the provider last sent with its request.
+function requestedHeaders(get: ReturnType<typeof vi.spyOn>): Record<string, string> {
+  return (get.mock.calls.at(-1)![1] as { headers: Record<string, string> })
+    .headers;
+}
+
 // The query parameters of the URL the provider last asked axios for.
 function requestedUrl(get: ReturnType<typeof vi.spyOn>): URL {
   return new URL(get.mock.calls.at(-1)![0] as string);
@@ -85,7 +102,10 @@ describe("Pixabay search", () => {
 
   it("uses the gateway the host names", async () => {
     await new Pixabay({
-      gatewayBaseUrl: "https://staging-api.bloomlibrary.org/v1/gateway",
+      gateway: {
+        baseUrl: "https://staging-api.bloomlibrary.org/v1/gateway",
+        getSessionToken: () => undefined,
+      },
     }).search("cat", 0, "en");
     expect(requestedUrl(get).href).toMatch(
       /^https:\/\/staging-api\.bloomlibrary\.org\/v1\/gateway\/pixabay\?/
@@ -129,6 +149,48 @@ describe("Pixabay search", () => {
       "Pixabay is still busy. Please try again in a few minutes."
     );
     expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends the Bloom Library session token to the gateway", async () => {
+    await new Pixabay({ gateway: loggedIn("r:token") }).search("cat", 0, "en");
+    expect(requestedUrl(get).href.startsWith(kGateway)).toBe(true);
+    expect(requestedHeaders(get)).toEqual({ [kBloomSessionTokenHeader]: "r:token" });
+  });
+
+  it("sends the token the host has now, not the one it had when the gallery opened", async () => {
+    let token: string | undefined = undefined;
+    const pixabay = new Pixabay({ gateway: { ...kDefaultGateway, getSessionToken: () => token } });
+    await pixabay.search("cat", 0, "en");
+    expect(requestedHeaders(get)).toEqual({});
+    token = "r:after-login";
+    await pixabay.search("cat", 0, "en");
+    expect(requestedHeaders(get)).toEqual({ [kBloomSessionTokenHeader]: "r:after-login" });
+  });
+
+  it("never sends the session token to Pixabay with the user's own key", async () => {
+    await new Pixabay({
+      initialKey: "my-key",
+      gateway: loggedIn("r:token"),
+    }).search("cat", 0, "en");
+    expect(requestedUrl(get).origin).toBe("https://pixabay.com");
+    expect(JSON.stringify(get.mock.calls)).not.toContain("r:token");
+  });
+
+  it("reports that a login is needed when the gateway answers 401", async () => {
+    get.mockRejectedValue(answeredError(401, { code: "loginRequired" }));
+    const pixabay = new Pixabay();
+    const result = await pixabay.search("cat", 0, "en");
+    expect(result.needsLogin).toBe(true);
+    expect(result.images).toEqual([]);
+    // The gallery shows its own message, with a login button, instead of the error text.
+    expect(searchFailureMessage(result, pixabay, defaultL10n)).toBeUndefined();
+  });
+
+  it("does not ask for a Bloom Library login when Pixabay itself answers 401", async () => {
+    get.mockRejectedValue(answeredError(401, "[ERROR 401]"));
+    const result = await new Pixabay({ initialKey: "my-key" }).search("cat", 0, "en");
+    expect(result.needsLogin).toBe(false);
+    expect(result.error).toBeTruthy();
   });
 
   it("treats an unknown error code as unavailable, with no wait", async () => {
@@ -191,9 +253,10 @@ describe("Pixabay pasted-link lookup", () => {
   });
 
   it("looks the image up through the gateway the host names", async () => {
-    await new PixabayMetadataProvider(
-      "https://staging-api.bloomlibrary.org/v1/gateway"
-    ).getMetadata(pageUrl, imageUrl);
+    await new PixabayMetadataProvider({
+      baseUrl: "https://staging-api.bloomlibrary.org/v1/gateway",
+      getSessionToken: () => undefined,
+    }).getMetadata(pageUrl, imageUrl);
     const url = requestedUrl(get);
     expect(`${url.origin}${url.pathname}`).toBe(
       "https://staging-api.bloomlibrary.org/v1/gateway/pixabay"
@@ -217,5 +280,18 @@ describe("Pixabay pasted-link lookup", () => {
     expect(url.origin).toBe("https://pixabay.com");
     expect(url.searchParams.get("key")).toBe("my-key");
     expect(url.searchParams.get("id")).toBe("8142339");
+  });
+
+  it("sends the Bloom Library session token with a gateway lookup, and not with the user's own key", async () => {
+    const lookUp = () =>
+      new PixabayMetadataProvider(loggedIn("r:token")).getMetadata(
+        pageUrl,
+        imageUrl
+      );
+    await lookUp();
+    expect(requestedHeaders(get)).toEqual({ [kBloomSessionTokenHeader]: "r:token" });
+    localStorage.setItem("pixabayApiKey", "my-key");
+    await lookUp();
+    expect(requestedHeaders(get)).toEqual({});
   });
 });

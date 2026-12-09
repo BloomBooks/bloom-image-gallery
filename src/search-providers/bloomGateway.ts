@@ -5,14 +5,45 @@ import axios from "axios";
 // point the gallery at another copy (Bloom uses this for staging).
 export const kDefaultGatewayBaseUrl = "https://api.bloomlibrary.org/v1/gateway";
 
-// The URL of a request to one of the gateway's services. The gateway passes the service's own
-// JSON back unchanged.
-export function gatewayRequestUrl(
-  gatewayBaseUrl: string,
+// The request header that carries the user's Bloom Library (Parse) session token to the gateway,
+// which uses it to check that the caller is logged in. The gateway worker (bloom-api-router, in
+// bloom-core-supabase) reads the same name, and allows it in its CORS preflight.
+export const kBloomSessionTokenHeader = "X-Bloom-Session-Token";
+
+// The gateway as the gallery's sources use it: where it is, and who is calling.
+export interface IBloomGateway {
+  baseUrl: string;
+  // The user's Bloom Library session token as it is now, or undefined when they are not logged
+  // in. Asked for at each request, because the user can log in while the gallery is open.
+  getSessionToken: () => string | undefined;
+}
+
+// The production gateway, with no user logged in.
+export const kDefaultGateway: IBloomGateway = {
+  baseUrl: kDefaultGatewayBaseUrl,
+  getSessionToken: () => undefined,
+};
+
+// True when a failed gateway request was refused because the user is not logged in to Bloom
+// Library, or their login has expired.
+export function gatewayNeedsLogin(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 401;
+}
+
+// A request to one of the gateway's services, which passes the service's own JSON back
+// unchanged. Its headers carry the session token when the user is logged in to Bloom Library.
+// Only gateway requests carry it: the token must never go to a source that is called directly
+// with the user's own key.
+export function gatewayRequest(
+  gateway: IBloomGateway,
   service: string,
   params: Record<string, string>
-): string {
-  return `${gatewayBaseUrl}/${service}?${new URLSearchParams(params)}`;
+): { url: string; headers: Record<string, string> } {
+  const token = gateway.getSessionToken();
+  return {
+    url: `${gateway.baseUrl}/${service}?${new URLSearchParams(params)}`,
+    headers: token ? { [kBloomSessionTokenHeader]: token } : {},
+  };
 }
 
 // When a failed request is the gateway saying the source is busy, how many seconds it asked us

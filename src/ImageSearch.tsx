@@ -1,5 +1,5 @@
 import { css } from "@emotion/react";
-import { Alert } from "@mui/material";
+import { Alert, Button } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import React, { useEffect } from "react";
 import { useL10n } from "./localization";
@@ -34,6 +34,13 @@ export const ImageSearch: React.FunctionComponent<{
   onLanguageChange?: (lang: string) => void;
   // Called once per search (not per page) with what was searched for and what came back.
   onSearch?: (report: ISearchReport) => void;
+  // The user's Bloom Library session token, or undefined when they are not logged in. When a
+  // search failed for want of a login and this is a token other than the one the search was
+  // sent with, the search runs again.
+  bloomSessionToken?: string;
+  // Asks the host to log the user in to Bloom Library. Without it, the gallery still says a
+  // login is needed but offers no button.
+  onBloomLibraryLogin?: () => void;
 }> = (props) => {
   const l10n = useL10n();
   const theme = useTheme();
@@ -120,8 +127,12 @@ export const ImageSearch: React.FunctionComponent<{
     });
   }
 
+  // The session token the current search was sent with.
+  const sessionTokenOfSearch = React.useRef<string>();
+
   function searchForImages(term: string, language: string): void {
     abandonCurrentSearch();
+    sessionTokenOfSearch.current = props.bloomSessionToken;
     setIsLoading(true);
     setSearchCount((count) => count + 1);
     setLastRetrievedPageZeroIndexed(0);
@@ -156,6 +167,19 @@ export const ImageSearch: React.FunctionComponent<{
         });
       });
   }
+
+  // Once the user logs in, run the search that the gateway refused, so that its results appear
+  // without the user having to search again. The login may finish before or after the refusal
+  // arrives, so this compares the token now with the one the refused search was sent with.
+  useEffect(() => {
+    if (
+      searchResult?.needsLogin &&
+      !isLoading &&
+      props.bloomSessionToken &&
+      props.bloomSessionToken !== sessionTokenOfSearch.current
+    )
+      searchForImages(previousSearchTerm, previousLanguage);
+  }, [props.bloomSessionToken, searchResult]);
 
   function loadNextPage(): void {
     if (searchResult && !isLoading) {
@@ -271,6 +295,25 @@ export const ImageSearch: React.FunctionComponent<{
         {busySecondsLeft !== undefined && (
           <Alert severity="info" sx={{ marginTop: 2 }}>
             {l10n("ImageLibrary.SourceBusy", "{0} is busy. Trying again in {1} seconds…", props.provider.label, `${busySecondsLeft}`)}
+          </Alert>
+        )}
+        {searchResult?.needsLogin && (
+          <Alert
+            severity="info"
+            sx={{ marginTop: 2 }}
+            action={
+              props.onBloomLibraryLogin && (
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={props.onBloomLibraryLogin}
+                >
+                  {l10n("ImageLibrary.LogInToBloomLibrary", "Log in to Bloom Library")}
+                </Button>
+              )
+            }
+          >
+            {l10n("ImageLibrary.SourceNeedsBloomLogin", "To search {0} with Bloom's API key, log in to Bloom Library. Or you can use your own API key, under \"More\" on the right.", props.provider.label)}
           </Alert>
         )}
         {searchResult?.totalImages !== undefined && (

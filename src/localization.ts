@@ -55,6 +55,7 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "ImageLibrary.DownloadArtOfReading":
     "Download and install the Art of Reading Installer",
   "ImageLibrary.ImageCount": "{0} images",
+  "ImageLibrary.LogInToBloomLibrary": "Log in to Bloom Library",
   "ImageLibrary.More": "More",
   "ImageLibrary.MoreInfo": "More info",
   "ImageLibrary.NoMatchesFound": "No matches found",
@@ -83,6 +84,8 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "ImageLibrary.Search": "Search",
   "ImageLibrary.Source": "Source",
   "ImageLibrary.SourceBusy": "{0} is busy. Trying again in {1} seconds…",
+  "ImageLibrary.SourceNeedsBloomLogin":
+    'To search {0} with Bloom\'s API key, log in to Bloom Library. Or you can use your own API key, under "More" on the right.',
   "ImageLibrary.SourceStillBusy":
     "{0} is still busy. Please try again in a few minutes.",
   "ImageLibrary.ThisComputer": "This Computer",

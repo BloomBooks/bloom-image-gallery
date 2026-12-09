@@ -21,6 +21,10 @@ import { Folder as FolderIcon } from "@mui/icons-material";
 import { ImageDetails } from "./ImageDetails";
 import { ImageSearch, About } from "./ImageSearch";
 import { Pixabay } from "./search-providers/PixabayProvider";
+import {
+  IBloomGateway,
+  kDefaultGatewayBaseUrl,
+} from "./search-providers/bloomGateway";
 import { OpenVerse } from "./search-providers/OpenVerseProvider";
 // import { Europeana } from "./search-providers/EuropeanaProvider";
 // import { WikipediaProvider } from "./search-providers/WikipediaProvider";
@@ -64,6 +68,15 @@ export interface IImageGalleryProps {
    *  use it when the user has no key of their own. Defaults to production; Bloom can point it at
    *  staging ("https://staging-api.bloomlibrary.org/v1/gateway"). */
   gatewayBaseUrl?: string;
+  /** The user's Bloom Library (Parse) session token, or undefined when they are not logged in.
+   *  Sent to the gateway (never to a source called with the user's own key) in the
+   *  kBloomSessionTokenHeader header. The host may change it while the gallery is open: after
+   *  a login, a search that the gateway refused for want of one runs again. */
+  bloomSessionToken?: string;
+  /** Called when the user clicks the button to log in to Bloom Library, which the gallery shows
+   *  when the gateway refuses a search because the user is not logged in. The host starts its
+   *  login and, once it succeeds, passes the new bloomSessionToken. */
+  onBloomLibraryLogin?: () => void;
   /** Called when the user changes the search language; host should persist the new value. */
   onLanguageChange?: (lang: string) => void;
   /** Called once per search (not per page of results) with the term, the provider it went to,
@@ -86,6 +99,10 @@ export interface IImageGalleryProps {
 }
 
 function App(props: IImageGalleryProps) {
+  // The providers are made once, so they read the token through this, which is always current.
+  const sessionToken = useRef(props.bloomSessionToken);
+  sessionToken.current = props.bloomSessionToken;
+
   const [imageProviders, setImageProviders] = useState<ISearchProvider[]>([]);
 
   const addToImageProviders = (provider: ISearchProvider) => {
@@ -100,11 +117,15 @@ function App(props: IImageGalleryProps) {
   // Initialize built-in providers
   useEffect(() => {
     const initProviders = async () => {
+      const gateway: IBloomGateway = {
+        baseUrl: props.gatewayBaseUrl ?? kDefaultGatewayBaseUrl,
+        getSessionToken: () => sessionToken.current,
+      };
       const pixabay = new Pixabay({
         initialKey: props.initialProviderKeys?.pixabay,
         onKeyChange: (key) =>
           props.onProviderKeysChange?.({ version: 1, pixabay: key }),
-        gatewayBaseUrl: props.gatewayBaseUrl,
+        gateway,
       });
       const openVerse = new OpenVerse();
       addToImageProviders(openVerse);
@@ -155,7 +176,7 @@ function App(props: IImageGalleryProps) {
         sources.find((p) => p.id === props.initialProviderId && p.isReady) ??
         openVerse;
       setSelectedProvider((current) => current ?? initial);
-      // addToImageProviders(new BrowserExtensionQueueProvider(props.gatewayBaseUrl));
+      // addToImageProviders(new BrowserExtensionQueueProvider(gateway));
       // addToImageProviders(await new Europeana().checkReadiness());
     };
     initProviders();
@@ -472,6 +493,8 @@ function App(props: IImageGalleryProps) {
                       onSearchTermChange={setSearchTerm}
                       onLanguageChange={props.onLanguageChange}
                       onSearch={props.onSearch}
+                      bloomSessionToken={props.bloomSessionToken}
+                      onBloomLibraryLogin={props.onBloomLibraryLogin}
                     />
                   )}
                 </div>

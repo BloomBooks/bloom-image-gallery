@@ -26,8 +26,10 @@ import { useLocalStorageString } from "./useLocalStorageString";
 import { interpolateJsx, useL10n } from "../localization";
 import {
   gatewayBusyRetryAfterSeconds,
-  gatewayRequestUrl,
-  kDefaultGatewayBaseUrl,
+  gatewayNeedsLogin,
+  gatewayRequest,
+  IBloomGateway,
+  kDefaultGateway,
 } from "./bloomGateway";
 
 // We download largeImageURL, which Pixabay's API docs (https://pixabay.com/api/docs/)
@@ -42,23 +44,27 @@ const kLargeImageMaxDimension = 1280;
 // How many images Pixabay returns per page. The gateway asks Pixabay for the same number.
 const kPerPage = 20;
 
-// The URL for a Pixabay API request. With the user's own key we call Pixabay directly; without
-// one we go through Bloom's gateway, which adds the key, safe search and page size, and passes
-// back Pixabay's JSON unchanged.
-export function pixabayRequestUrl(
+// A Pixabay API request. With the user's own key we call Pixabay directly; without one we go
+// through Bloom's gateway, which adds the key, safe search and page size, and passes back
+// Pixabay's JSON unchanged. Only a gateway request carries the Bloom Library session token.
+export function pixabayRequest(
   params: Record<string, string>,
-  gatewayBaseUrl: string
-): string {
+  gateway: IBloomGateway
+): { url: string; headers: Record<string, string>; viaGateway: boolean } {
   const ownKey = ownPixabayKey();
   if (!ownKey) {
-    return gatewayRequestUrl(gatewayBaseUrl, "pixabay", params);
+    return { ...gatewayRequest(gateway, "pixabay", params), viaGateway: true };
   }
   const direct: Record<string, string> = { key: ownKey, ...params };
   if (direct.q !== undefined) {
     direct.safesearch = "true";
     direct.per_page = `${kPerPage}`;
   }
-  return `https://pixabay.com/api/?${new URLSearchParams(direct)}`;
+  return {
+    url: `https://pixabay.com/api/?${new URLSearchParams(direct)}`,
+    headers: {},
+    viaGateway: false,
+  };
 }
 
 // Where the gallery keeps the Pixabay key the user entered (or the host supplied).
@@ -89,15 +95,15 @@ export class Pixabay implements ISearchProvider {
   public logo = logo;
   private totalHits: number = 0;
   private readonly onKeyChange?: (key: string) => void;
-  private readonly gatewayBaseUrl: string;
+  private readonly gateway: IBloomGateway;
 
   constructor(options?: {
     initialKey?: string;
     onKeyChange?: (key: string) => void;
-    gatewayBaseUrl?: string;
+    gateway?: IBloomGateway;
   }) {
     this.onKeyChange = options?.onKeyChange;
-    this.gatewayBaseUrl = options?.gatewayBaseUrl ?? kDefaultGatewayBaseUrl;
+    this.gateway = options?.gateway ?? kDefaultGateway;
     // Seed localStorage from the host-provided key only if it was never set (null).
     // If the user explicitly cleared it (empty string), respect that choice.
     if (options?.initialKey && localStorage.getItem(kKeyStorageName) === null) {
@@ -118,13 +124,14 @@ export class Pixabay implements ISearchProvider {
       return { images: [] };
     }
 
+    const request = pixabayRequest(
+      { q: searchTerm, page: `${pageZeroIndexed + 1}` },
+      this.gateway
+    );
     try {
-      const response = await axios.get<PixabayResponse>(
-        pixabayRequestUrl(
-          { q: searchTerm, page: `${pageZeroIndexed + 1}` },
-          this.gatewayBaseUrl
-        )
-      );
+      const response = await axios.get<PixabayResponse>(request.url, {
+        headers: request.headers,
+      });
 
       // Store the total hits for pagination
       this.totalHits = response.data.totalHits;
@@ -167,6 +174,7 @@ export class Pixabay implements ISearchProvider {
       return {
         ...failedSearch("Pixabay", error),
         retryAfterSeconds: gatewayBusyRetryAfterSeconds(error),
+        needsLogin: request.viaGateway && gatewayNeedsLogin(error),
       };
     }
   }

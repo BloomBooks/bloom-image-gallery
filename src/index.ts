@@ -7,3 +7,4 @@ export type {
   ISearchResult,
 } from "./search-providers/imageProvider";
 export type { IProviderKeysV1 } from "../common/bloomMediaMetadata";
+export { kBloomSessionTokenHeader } from "./search-providers/bloomGateway";

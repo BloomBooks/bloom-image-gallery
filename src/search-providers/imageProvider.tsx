@@ -30,6 +30,10 @@ export interface ISearchResult {
   offline?: boolean;
   // Set when the source is busy and asked us to wait this many seconds before asking again.
   retryAfterSeconds?: number;
+  // Set when Bloom's gateway refused the search because the user is not logged in to Bloom
+  // Library. The gallery then offers to log in, and searches again when the host gives it a
+  // new session token.
+  needsLogin?: boolean;
 }
 
 // The longest the gallery waits for a busy source before asking again. A source may ask for
@@ -85,6 +89,8 @@ export function searchFailureMessage(
   source: Pick<ISearchProvider, "label" | "local">,
   l10n: L10nFunc
 ): string | undefined {
+  // ImageSearch shows its own message, with a login button, for this one.
+  if (result?.needsLogin) return undefined;
   if (failedForBeingOffline(result, source))
     return l10n("ImageLibrary.CannotReachSource", "Could not reach {0}. Check that this computer is connected to the internet.", source.label);
   if (result?.retryAfterSeconds !== undefined)

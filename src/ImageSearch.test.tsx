@@ -1,0 +1,136 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import React from "react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { ImageSearch } from "./ImageSearch";
+import { ISearchProvider, ISearchResult } from "./search-providers/imageProvider";
+import { stubObservers } from "./stubObservers";
+
+const kLoginMessage =
+  /To search Pixabay with Bloom's API key, log in to Bloom Library/;
+
+// A source whose searches answer with whatever the test queues, and then with no images.
+function fakeSource(...answers: ISearchResult[]) {
+  const search = vi.fn(
+    async (): Promise<ISearchResult> => answers.shift() ?? { images: [] }
+  );
+  const provider: ISearchProvider = {
+    label: "Pixabay",
+    id: "pixabay",
+    isReady: true,
+    search,
+  };
+  return { provider, search };
+}
+
+const kNeedsLogin: ISearchResult = {
+  images: [],
+  error: "Failed to fetch images from Pixabay: 401",
+  needsLogin: true,
+};
+
+type Props = React.ComponentProps<typeof ImageSearch>;
+
+function renderSearch(props: Partial<Props> & Pick<Props, "provider">) {
+  const all: Props = { lang: "en", handleSelection: () => {}, ...props };
+  const view = render(<ImageSearch {...all} />);
+  return {
+    rerender: (changes: Partial<Props>) =>
+      view.rerender(<ImageSearch {...all} {...changes} />),
+  };
+}
+
+function searchFor(term: string) {
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: term } });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+}
+
+describe("ImageSearch when the gateway needs a Bloom Library login", () => {
+  beforeEach(() => {
+    stubObservers();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("says a login is needed, in place of the error text, with no button when the host cannot log in", async () => {
+    const { provider } = fakeSource(kNeedsLogin);
+    renderSearch({ provider });
+    searchFor("cat");
+    expect(await screen.findByText(kLoginMessage)).toBeTruthy();
+    expect(screen.queryByText(/Failed to fetch/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Log in to Bloom Library" })
+    ).toBeNull();
+  });
+
+  it("asks the host to log in when the user clicks the login button", async () => {
+    const { provider } = fakeSource(kNeedsLogin);
+    const onBloomLibraryLogin = vi.fn();
+    renderSearch({ provider, onBloomLibraryLogin });
+    searchFor("cat");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Log in to Bloom Library" })
+    );
+    expect(onBloomLibraryLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it("searches again, and drops the message, when the host gives it a new token", async () => {
+    const { provider, search } = fakeSource(kNeedsLogin, {
+      images: [],
+      totalImages: 0,
+    });
+    const view = renderSearch({ provider });
+    searchFor("red bus");
+    await screen.findByText(kLoginMessage);
+    view.rerender({ bloomSessionToken: "r:after-login" });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    expect(search.mock.calls[1]).toEqual(["red bus", 0, "en"]);
+    await waitFor(() => expect(screen.queryByText(kLoginMessage)).toBeNull());
+  });
+
+  it("searches again when the login finishes before the refusal arrives", async () => {
+    let refuse: (result: ISearchResult) => void = () => {};
+    const { provider, search } = fakeSource();
+    search.mockImplementationOnce(
+      () => new Promise<ISearchResult>((resolve) => (refuse = resolve))
+    );
+    const view = renderSearch({ provider });
+    searchFor("cat");
+    view.rerender({ bloomSessionToken: "r:after-login" });
+    refuse(kNeedsLogin);
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(kLoginMessage)).toBeNull());
+  });
+
+  it("does not search again when a search sent with the token still needs a login", async () => {
+    const { provider, search } = fakeSource(kNeedsLogin, kNeedsLogin);
+    const view = renderSearch({ provider });
+    searchFor("cat");
+    await screen.findByText(kLoginMessage);
+    view.rerender({ bloomSessionToken: "r:expired" });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(kLoginMessage)).toBeTruthy();
+  });
+
+  it("does not search again for a new token when the last search did not need one", async () => {
+    const { provider, search } = fakeSource({ images: [], totalImages: 0 });
+    const view = renderSearch({ provider });
+    searchFor("cat");
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    view.rerender({ bloomSessionToken: "r:token" });
+    view.rerender({ bloomSessionToken: "r:token2" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+});
