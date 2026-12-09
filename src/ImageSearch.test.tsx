@@ -104,8 +104,8 @@ describe("ImageSearch when the gateway refuses a search", () => {
     expect(
       screen.queryByRole("button", { name: "Log in to Bloom Library" })
     ).toBeNull();
-    // Logging in as someone else may be allowed, so a different token asks again.
-    view.rerender({ bloomSessionToken: "r:other-account" });
+    // Logging in as someone else may be allowed, so a new login asks again.
+    view.rerender({ bloomLogin: "login-other-account" });
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText(kBlockedMessage)).toBeNull());
   });
@@ -121,7 +121,7 @@ describe("ImageSearch when the gateway refuses a search", () => {
     expect(onBloomLibraryLogin).toHaveBeenCalledTimes(1);
   });
 
-  it("searches again, and drops the message, when the host gives it a new token", async () => {
+  it("searches again, and drops the message, when the host says the login has changed", async () => {
     const { provider, search } = fakeSource(kNeedsLogin, {
       images: [],
       totalImages: 0,
@@ -129,7 +129,7 @@ describe("ImageSearch when the gateway refuses a search", () => {
     const view = renderSearch({ provider });
     searchFor("red bus");
     await screen.findByText(kLoginMessage);
-    view.rerender({ bloomSessionToken: "r:after-login" });
+    view.rerender({ bloomLogin: "login-2" });
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     expect(search.mock.calls[1]).toEqual(["red bus", 0, "en"]);
     await waitFor(() => expect(screen.queryByText(kLoginMessage)).toBeNull());
@@ -143,18 +143,18 @@ describe("ImageSearch when the gateway refuses a search", () => {
     );
     const view = renderSearch({ provider });
     searchFor("cat");
-    view.rerender({ bloomSessionToken: "r:after-login" });
+    view.rerender({ bloomLogin: "login-2" });
     refuse(kNeedsLogin);
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText(kLoginMessage)).toBeNull());
   });
 
-  it("does not search again when a search sent with the token still needs a login", async () => {
+  it("does not search again when a search sent after the login still needs one", async () => {
     const { provider, search } = fakeSource(kNeedsLogin, kNeedsLogin);
     const view = renderSearch({ provider });
     searchFor("cat");
     await screen.findByText(kLoginMessage);
-    view.rerender({ bloomSessionToken: "r:expired" });
+    view.rerender({ bloomLogin: "login-expired" });
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(search).toHaveBeenCalledTimes(2);
@@ -177,7 +177,7 @@ describe("ImageSearch when the gateway refuses a search", () => {
     // More scrolling asks for nothing while a login is needed.
     scrollToBottom();
     expect(search).toHaveBeenCalledTimes(2);
-    view.rerender({ bloomSessionToken: "r:after-login" });
+    view.rerender({ bloomLogin: "login-2" });
     await waitFor(() => expect(search).toHaveBeenCalledTimes(3));
     expect(search.mock.calls[2]).toEqual(["red bus", 1, "en"]);
     await waitFor(() => expect(screen.queryByText(kLoginMessage)).toBeNull());
@@ -191,20 +191,20 @@ describe("ImageSearch when the gateway refuses a search", () => {
     const view = renderSearch({ provider });
     searchFor("cat");
     await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
-    // The user logs in during the countdown, so the retry carries the new token.
-    view.rerender({ bloomSessionToken: "r:refused" });
+    // The user logs in during the countdown, so the retry goes out with the new login.
+    view.rerender({ bloomLogin: "login-refused" });
     await screen.findByText(kLoginMessage, undefined, { timeout: 3000 });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(search).toHaveBeenCalledTimes(2);
   });
 
-  it("does not search again for a new token when the last search did not need one", async () => {
+  it("does not search again for a new login when the last search did not need one", async () => {
     const { provider, search } = fakeSource({ images: [], totalImages: 0 });
     const view = renderSearch({ provider });
     searchFor("cat");
     await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
-    view.rerender({ bloomSessionToken: "r:token" });
-    view.rerender({ bloomSessionToken: "r:token2" });
+    view.rerender({ bloomLogin: "login-2" });
+    view.rerender({ bloomLogin: "login-3" });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(search).toHaveBeenCalledTimes(1);
   });

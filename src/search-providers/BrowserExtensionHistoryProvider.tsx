@@ -11,7 +11,6 @@ import { basePathPrefix, port } from "../../common/locations";
 import { WikiCommonsMediaProvider } from "../metadata-providers/WikiCommons-metadata-provider";
 import { PixabayMetadataProvider } from "../metadata-providers/Pixabay-metadata-provider";
 import { getStandardizedLicense } from "../metadata-providers/metadata-provider";
-import { IBloomGateway } from "./bloomGateway";
 import { DownloadRecord } from "../../common/bloomMediaMetadata";
 
 export class BrowserExtensionQueueProvider implements ISearchProvider {
@@ -20,11 +19,11 @@ export class BrowserExtensionQueueProvider implements ISearchProvider {
     | PixabayMetadataProvider
   )[];
 
-  // gateway is the host's gateway, which Pixabay lookups use when the user has no key.
-  constructor(gateway?: IBloomGateway) {
+  // gatewayBaseUrl is the host's gateway, which Pixabay lookups use when the user has no key.
+  constructor(gatewayBaseUrl?: string) {
     this.providers = [
       new WikiCommonsMediaProvider(),
-      new PixabayMetadataProvider(gateway),
+      new PixabayMetadataProvider(gatewayBaseUrl),
     ];
   }
 

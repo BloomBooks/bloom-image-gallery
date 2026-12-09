@@ -11,12 +11,19 @@ import {
 import axios from "axios";
 import App, { IImageGalleryProps } from "./App";
 import { answeredError } from "./search-providers/answeredError";
-import { kBloomSessionTokenHeader } from "./search-providers/bloomGateway";
 import { stubObservers } from "./stubObservers";
+
+// Where a host such as Bloom points the gallery: its own server, which passes each request on to
+// the gateway with the user's Bloom Library login.
+const kHostGateway = "http://localhost:8089/bloom/api/gateway";
 
 // The gallery as a host shows it, with Pixabay picked and "cat" searched for.
 async function searchPixabay(props: Partial<IImageGalleryProps> = {}) {
-  const all: IImageGalleryProps = { onConfirmSelection: () => {}, ...props };
+  const all: IImageGalleryProps = {
+    onConfirmSelection: () => {},
+    gatewayBaseUrl: kHostGateway,
+    ...props,
+  };
   const view = render(<App {...all} />);
   fireEvent.click(await screen.findByRole("button", { name: "Pixabay" }));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "cat" } });
@@ -29,23 +36,24 @@ async function searchPixabay(props: Partial<IImageGalleryProps> = {}) {
 
 describe("App and the Bloom Library login", () => {
   let get: ReturnType<typeof vi.spyOn>;
-  // The headers of each request to the Pixabay gateway, in order.
-  const gatewayHeaders = () =>
+  // Whether the host's server has a login to add to the requests it passes on.
+  let hostIsLoggedIn: boolean;
+  // The URLs of the Pixabay searches the gallery sent, in order.
+  const searches = () =>
     get.mock.calls
-      .filter((call) => `${call[0]}`.includes("/gateway/pixabay"))
-      .map((call) => (call[1] as { headers: Record<string, string> }).headers);
+      .map((call) => `${call[0]}`)
+      .filter((url) => url.includes("/gateway/pixabay"));
 
   beforeEach(() => {
     stubObservers();
     localStorage.clear();
+    hostIsLoggedIn = false;
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
-    get = vi.spyOn(axios, "get").mockImplementation(async (url, config) => {
+    get = vi.spyOn(axios, "get").mockImplementation(async (url) => {
       if (url.includes("/gateway/pixabay")) {
-        // Refuse a search that carries no token, as the gateway will.
-        const headers = config?.headers as Record<string, string>;
-        if (!headers[kBloomSessionTokenHeader])
-          throw answeredError(401, { code: "loginRequired" });
+        // Refuse a search that the host could not log in, as the gateway will.
+        if (!hostIsLoggedIn) throw answeredError(401, { code: "loginRequired" });
         return { data: { totalHits: 0, hits: [] } };
       }
       // No local collections.
@@ -59,26 +67,23 @@ describe("App and the Bloom Library login", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sends the host's token to the gateway", async () => {
-    await searchPixabay({ bloomSessionToken: "r:token" });
-    await waitFor(() => expect(gatewayHeaders()).toHaveLength(1));
-    expect(gatewayHeaders()[0]).toEqual({
-      [kBloomSessionTokenHeader]: "r:token",
-    });
+  it("searches through the gateway the host names", async () => {
+    await searchPixabay();
+    await waitFor(() => expect(searches()).toHaveLength(1));
+    expect(searches()[0].startsWith(`${kHostGateway}/pixabay?`)).toBe(true);
   });
 
-  it("searches again with the new token after the host logs the user in", async () => {
+  it("searches again after the host logs the user in, without sending the login marker anywhere", async () => {
     const onBloomLibraryLogin = vi.fn();
     const view = await searchPixabay({ onBloomLibraryLogin });
     fireEvent.click(
       await screen.findByRole("button", { name: "Log in to Bloom Library" })
     );
     expect(onBloomLibraryLogin).toHaveBeenCalledTimes(1);
-    view.rerender({ onBloomLibraryLogin, bloomSessionToken: "r:after-login" });
-    await waitFor(() => expect(gatewayHeaders()).toHaveLength(2));
-    expect(gatewayHeaders()[1]).toEqual({
-      [kBloomSessionTokenHeader]: "r:after-login",
-    });
+    hostIsLoggedIn = true;
+    view.rerender({ onBloomLibraryLogin, bloomLogin: "login-marker-1" });
+    await waitFor(() => expect(searches()).toHaveLength(2));
     expect(await screen.findByText("No matches found")).toBeTruthy();
+    expect(JSON.stringify(get.mock.calls)).not.toContain("login-marker-1");
   });
 });

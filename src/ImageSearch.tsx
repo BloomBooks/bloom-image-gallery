@@ -34,10 +34,11 @@ export const ImageSearch: React.FunctionComponent<{
   onLanguageChange?: (lang: string) => void;
   // Called once per search (not per page) with what was searched for and what came back.
   onSearch?: (report: ISearchReport) => void;
-  // The user's Bloom Library session token, or undefined when they are not logged in. When the
-  // gateway refused a search (no login, or an account that may not use Bloom's keys) and this is
-  // a token other than the one the search was sent with, the search runs again.
-  bloomSessionToken?: string;
+  // Names the user's current Bloom Library login, or undefined when they are not logged in (see
+  // IImageGalleryProps.bloomLogin). When the gateway refused a search (no login, or an account
+  // that may not use Bloom's keys) and this is a login other than the one the search was sent
+  // under, the search runs again.
+  bloomLogin?: string;
   // Asks the host to log the user in to Bloom Library. Without it, the gallery still says a
   // login is needed but offers no button.
   onBloomLibraryLogin?: () => void;
@@ -105,11 +106,11 @@ export const ImageSearch: React.FunctionComponent<{
     }
   }
 
-  // The host's session token now, and the one that the latest request was sent with. A busy
-  // source is asked again after a countdown, by which time the token may have changed.
-  const sessionToken = React.useRef(props.bloomSessionToken);
-  sessionToken.current = props.bloomSessionToken;
-  const sessionTokenOfRequest = React.useRef<string>();
+  // The host's login now, and the one that the latest request was sent under. A busy
+  // source is asked again after a countdown, by which time the login may have changed.
+  const login = React.useRef(props.bloomLogin);
+  login.current = props.bloomLogin;
+  const loginOfRequest = React.useRef<string>();
 
   // Gets one page of results for the current search, asking a busy source once more after the
   // wait it asked for, which counts down in front of the user. If the search is replaced before
@@ -124,7 +125,7 @@ export const ImageSearch: React.FunctionComponent<{
     return new Promise((resolve, reject) => {
       searchWithOneRetryWhenBusy(
         () => {
-          sessionTokenOfRequest.current = sessionToken.current;
+          loginOfRequest.current = login.current;
           return props.provider.search(term, pageZeroIndexed, language);
         },
         (seconds) =>
@@ -176,18 +177,19 @@ export const ImageSearch: React.FunctionComponent<{
   // Once the user logs in, or logs in as someone else, ask again for the page that the gateway
   // refused, so that its results appear without the user having to search again: the first
   // page, or the next page after the images already shown. The login may finish before or after
-  // the refusal arrives, so this compares the token now with the one the refused request carried.
+  // the refusal arrives, so this compares the login now with the one the refused request was
+  // sent under.
   useEffect(() => {
     if (
       !searchResult?.gatewayRefusal ||
       isLoading ||
-      !props.bloomSessionToken ||
-      props.bloomSessionToken === sessionTokenOfRequest.current
+      !props.bloomLogin ||
+      props.bloomLogin === loginOfRequest.current
     )
       return;
     if (searchResult.images.length > 0) loadNextPage();
     else searchForImages(previousSearchTerm, previousLanguage);
-  }, [props.bloomSessionToken, searchResult]);
+  }, [props.bloomLogin, searchResult]);
 
   function loadNextPage(): void {
     if (searchResult && !isLoading) {
@@ -349,7 +351,7 @@ export const ImageSearch: React.FunctionComponent<{
           handleSelection={props.handleSelection}
           isLoading={isLoading}
           error={errorMessage}
-          // Until the host gives a different token, more pages would only be refused again.
+          // Until the host says the login has changed, more pages would only be refused again.
           onBottomReached={
             searchResult?.gatewayRefusal ? undefined : () => loadNextPage()
           }

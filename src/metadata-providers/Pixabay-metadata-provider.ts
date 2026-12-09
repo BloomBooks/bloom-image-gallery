@@ -2,12 +2,9 @@ import { MetadataProvider, getStandardizedLicense } from "./metadata-provider";
 import { BloomMetadata } from "./bloomMediaMetadata";
 import {
   PixabayImage,
-  pixabayRequest,
+  pixabayRequestUrl,
 } from "../search-providers/PixabayProvider";
-import {
-  IBloomGateway,
-  kDefaultGateway,
-} from "../search-providers/bloomGateway";
+import { kDefaultGatewayBaseUrl } from "../search-providers/bloomGateway";
 import axios from "axios";
 import { IImage } from "../search-providers/imageProvider";
 
@@ -20,8 +17,10 @@ import { IImage } from "../search-providers/imageProvider";
 // also aren't that great for attribution.
 // !!!!!!!!!!!!!!!!!!!!
 export class PixabayMetadataProvider implements MetadataProvider {
-  // gateway is the host's gateway, the same one the Pixabay search provider uses.
-  constructor(private readonly gateway: IBloomGateway = kDefaultGateway) {}
+  // gatewayBaseUrl is the host's gateway, the same one the Pixabay search provider uses.
+  constructor(
+    private readonly gatewayBaseUrl: string = kDefaultGatewayBaseUrl
+  ) {}
 
   public canHandleDownload(url: string): boolean {
     return url.includes("pixabay.com");
@@ -41,10 +40,9 @@ export class PixabayMetadataProvider implements MetadataProvider {
     imageId: string
   ): Promise<PixabayImage | null> {
     try {
-      const request = pixabayRequest({ id: imageId }, this.gateway);
-      const response = await axios.get<{ hits: PixabayImage[] }>(request.url, {
-        headers: request.headers,
-      });
+      const response = await axios.get<{ hits: PixabayImage[] }>(
+        pixabayRequestUrl({ id: imageId }, this.gatewayBaseUrl)
+      );
       return response.data.hits[0] || null;
     } catch (error) {
       // Not the error object itself: its request URL can hold the user's own key.
