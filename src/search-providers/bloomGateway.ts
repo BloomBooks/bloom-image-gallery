@@ -1,10 +1,9 @@
 import axios from "axios";
 
 // Bloom's API gateway, which holds Bloom-owned keys for online image sources so that users need
-// none of their own. Each source is a service under the base URL ({base}/pixabay). A host can
-// point the gallery at another copy (Bloom uses this for staging), or at its own server, which
-// passes the requests on to the gateway along with the user's Bloom Library login.
-export const kDefaultGatewayBaseUrl = "https://api.bloomlibrary.org/v1/gateway";
+// none of their own. Each source is a service under a base URL that the host gives ({base}/pixabay).
+// The gateway serves only users logged in to Bloom Library, so the host gives its own server,
+// which passes the requests on to the gateway along with the user's login.
 
 // The URL of a request to one of the gateway's services. The gateway passes the service's own
 // JSON back unchanged.

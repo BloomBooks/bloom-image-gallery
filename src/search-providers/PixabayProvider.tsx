@@ -29,7 +29,6 @@ import {
   gatewayRefusal,
   gatewayRequestUrl,
   gatewayUnreachable,
-  kDefaultGatewayBaseUrl,
 } from "./bloomGateway";
 
 // We download largeImageURL, which Pixabay's API docs (https://pixabay.com/api/docs/)
@@ -93,13 +92,13 @@ export class Pixabay implements ISearchProvider {
   private readonly onKeyChange?: (key: string) => void;
   private readonly gatewayBaseUrl: string;
 
-  constructor(options?: {
+  constructor(options: {
     initialKey?: string;
     onKeyChange?: (key: string) => void;
-    gatewayBaseUrl?: string;
+    gatewayBaseUrl: string;
   }) {
-    this.onKeyChange = options?.onKeyChange;
-    this.gatewayBaseUrl = options?.gatewayBaseUrl ?? kDefaultGatewayBaseUrl;
+    this.onKeyChange = options.onKeyChange;
+    this.gatewayBaseUrl = options.gatewayBaseUrl;
     // Seed localStorage from the host-provided key only if it was never set (null).
     // If the user explicitly cleared it (empty string), respect that choice.
     if (options?.initialKey && localStorage.getItem(kKeyStorageName) === null) {

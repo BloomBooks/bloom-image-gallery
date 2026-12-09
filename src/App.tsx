@@ -60,11 +60,11 @@ export interface IImageGalleryProps {
   initialProviderKeys?: IProviderKeysV1;
   /** Called whenever a provider key is added or changed; host should persist the bundle. */
   onProviderKeysChange?: (keys: IProviderKeysV1) => void;
-  /** Base URL of Bloom's API gateway, up to but not including the service ("/pixabay"). Sources
-   *  use it when the user has no key of their own. Defaults to production; Bloom can point it at
-   *  staging ("https://staging-api.bloomlibrary.org/v1/gateway"), or at its own server, which
-   *  passes each request on to the gateway with the user's Bloom Library login. */
-  gatewayBaseUrl?: string;
+  /** Base URL, up to but not including the service ("/pixabay"), of the host's own server that
+   *  passes requests on to Bloom's API gateway with the user's Bloom Library login. Sources use
+   *  it when the user has no key of their own. The host picks which gateway (production or
+   *  staging); the gateway serves only logged-in users, so the gallery never calls it directly. */
+  gatewayBaseUrl: string;
   /** A value that names the user's current Bloom Library login, and changes whenever the login
    *  does (including logging in again as the same person); undefined when they are not logged
    *  in. The gallery never sends it anywhere: the host adds the login to gateway requests itself
