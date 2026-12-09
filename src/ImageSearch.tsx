@@ -105,6 +105,12 @@ export const ImageSearch: React.FunctionComponent<{
     }
   }
 
+  // The host's session token now, and the one that the latest request was sent with. A busy
+  // source is asked again after a countdown, by which time the token may have changed.
+  const sessionToken = React.useRef(props.bloomSessionToken);
+  sessionToken.current = props.bloomSessionToken;
+  const sessionTokenOfRequest = React.useRef<string>();
+
   // Gets one page of results for the current search, asking a busy source once more after the
   // wait it asked for, which counts down in front of the user. If the search is replaced before
   // it answers, the returned promise never settles, and a busy answer starts no countdown.
@@ -117,7 +123,10 @@ export const ImageSearch: React.FunctionComponent<{
     const isCurrent = () => search === currentSearch.current;
     return new Promise((resolve, reject) => {
       searchWithOneRetryWhenBusy(
-        () => props.provider.search(term, pageZeroIndexed, language),
+        () => {
+          sessionTokenOfRequest.current = sessionToken.current;
+          return props.provider.search(term, pageZeroIndexed, language);
+        },
         (seconds) =>
           isCurrent() ? busyCountdown.wait(seconds) : new Promise<void>(() => {})
       ).then(
@@ -127,12 +136,8 @@ export const ImageSearch: React.FunctionComponent<{
     });
   }
 
-  // The session token the current search was sent with.
-  const sessionTokenOfSearch = React.useRef<string>();
-
   function searchForImages(term: string, language: string): void {
     abandonCurrentSearch();
-    sessionTokenOfSearch.current = props.bloomSessionToken;
     setIsLoading(true);
     setSearchCount((count) => count + 1);
     setLastRetrievedPageZeroIndexed(0);
@@ -168,17 +173,20 @@ export const ImageSearch: React.FunctionComponent<{
       });
   }
 
-  // Once the user logs in, run the search that the gateway refused, so that its results appear
-  // without the user having to search again. The login may finish before or after the refusal
-  // arrives, so this compares the token now with the one the refused search was sent with.
+  // Once the user logs in, ask again for the page that the gateway refused, so that its results
+  // appear without the user having to search again: the first page, or the next page after the
+  // images already shown. The login may finish before or after the refusal arrives, so this
+  // compares the token now with the one the refused request was sent with.
   useEffect(() => {
     if (
-      searchResult?.needsLogin &&
-      !isLoading &&
-      props.bloomSessionToken &&
-      props.bloomSessionToken !== sessionTokenOfSearch.current
+      !searchResult?.needsLogin ||
+      isLoading ||
+      !props.bloomSessionToken ||
+      props.bloomSessionToken === sessionTokenOfRequest.current
     )
-      searchForImages(previousSearchTerm, previousLanguage);
+      return;
+    if (searchResult.images.length > 0) loadNextPage();
+    else searchForImages(previousSearchTerm, previousLanguage);
   }, [props.bloomSessionToken, searchResult]);
 
   function loadNextPage(): void {
@@ -338,7 +346,10 @@ export const ImageSearch: React.FunctionComponent<{
           handleSelection={props.handleSelection}
           isLoading={isLoading}
           error={errorMessage}
-          onBottomReached={() => loadNextPage()}
+          // Until the user logs in, more pages would only be refused again.
+          onBottomReached={
+            searchResult?.needsLogin ? undefined : () => loadNextPage()
+          }
           selectedImageKey={props.selectedImageKey}
           searchId={searchCount}
         />

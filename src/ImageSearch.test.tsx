@@ -9,7 +9,11 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { ImageSearch } from "./ImageSearch";
-import { ISearchProvider, ISearchResult } from "./search-providers/imageProvider";
+import {
+  IImage,
+  ISearchProvider,
+  ISearchResult,
+} from "./search-providers/imageProvider";
 import { stubObservers } from "./stubObservers";
 
 const kLoginMessage =
@@ -44,6 +48,13 @@ function renderSearch(props: Partial<Props> & Pick<Props, "provider">) {
     rerender: (changes: Partial<Props>) =>
       view.rerender(<ImageSearch {...all} {...changes} />),
   };
+}
+
+// Scrolls the results grid to its end, which asks for the next page. jsdom does no layout, so
+// every element reads as scrolled to its end; the event goes to each element because the grid
+// has no accessible name to find it by.
+function scrollToBottom() {
+  document.querySelectorAll("div").forEach((div) => fireEvent.scroll(div));
 }
 
 function searchFor(term: string) {
@@ -121,6 +132,43 @@ describe("ImageSearch when the gateway needs a Bloom Library login", () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(search).toHaveBeenCalledTimes(2);
     expect(screen.getByText(kLoginMessage)).toBeTruthy();
+  });
+
+  it("asks again for the refused page, keeping the images already shown, after a login", async () => {
+    const image = (n: number) =>
+      ({ thumbnailUrl: `https://example.com/${n}.jpg`, size: 0, type: "?" }) as IImage;
+    const { provider, search } = fakeSource(
+      { images: [image(1)], totalImages: 2 },
+      kNeedsLogin,
+      { images: [image(2)], totalImages: 2 }
+    );
+    const view = renderSearch({ provider });
+    searchFor("red bus");
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    scrollToBottom();
+    await screen.findByText(kLoginMessage);
+    // More scrolling asks for nothing while a login is needed.
+    scrollToBottom();
+    expect(search).toHaveBeenCalledTimes(2);
+    view.rerender({ bloomSessionToken: "r:after-login" });
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(3));
+    expect(search.mock.calls[2]).toEqual(["red bus", 1, "en"]);
+    await waitFor(() => expect(screen.queryByText(kLoginMessage)).toBeNull());
+  });
+
+  it("does not search again when a busy source's retry, sent after a login, is refused", async () => {
+    const { provider, search } = fakeSource(
+      { images: [], error: "busy", retryAfterSeconds: 1 },
+      kNeedsLogin
+    );
+    const view = renderSearch({ provider });
+    searchFor("cat");
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(1));
+    // The user logs in during the countdown, so the retry carries the new token.
+    view.rerender({ bloomSessionToken: "r:refused" });
+    await screen.findByText(kLoginMessage, undefined, { timeout: 3000 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(search).toHaveBeenCalledTimes(2);
   });
 
   it("does not search again for a new token when the last search did not need one", async () => {
