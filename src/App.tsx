@@ -53,10 +53,22 @@ export interface IImageGalleryProps {
   initialProviderKeys?: IProviderKeysV1;
   /** Called whenever a provider key is added or changed; host should persist the bundle. */
   onProviderKeysChange?: (keys: IProviderKeysV1) => void;
-  /** Base URL of Bloom's API gateway, up to but not including the service ("/pixabay"). Sources
-   *  use it when the user has no key of their own. Defaults to production; Bloom can point it at
-   *  staging ("https://staging-api.bloomlibrary.org/v1/gateway"). */
-  gatewayBaseUrl?: string;
+  /** Base URL, up to but not including the service ("/pixabay"), of the host's own server that
+   *  passes requests on to Bloom's API gateway with the user's Bloom Library login. Sources use
+   *  it when the user has no key of their own. The host picks which gateway (production or
+   *  staging). The gateway serves only users logged in to Bloom Library, and only the host can
+   *  add that login. */
+  gatewayBaseUrl: string;
+  /** A value that names the user's current Bloom Library login, and changes whenever the login
+   *  does (including logging in again as the same person); undefined when they are not logged
+   *  in. The gallery never sends it anywhere: the host adds the login to gateway requests itself
+   *  (see gatewayBaseUrl). When the gateway refused a search (no login, or an account that may
+   *  not use Bloom's keys) and this changes, the search runs again. */
+  bloomLogin?: string;
+  /** Called when the user clicks the Sign In button, which the gallery shows when the gateway
+   *  refuses a search because the user is not signed in to Bloom. The host starts its login
+   *  and, once it succeeds, passes a new bloomLogin. Without it, the gallery shows no button. */
+  onBloomLibraryLogin?: () => void;
   /** Called when the user changes the search language; host should persist the new value. */
   onLanguageChange?: (lang: string) => void;
   /** Called once per search (not per page of results) with the term, the provider it went to,
@@ -417,6 +429,8 @@ function App(props: IImageGalleryProps) {
                       onSearchTermChange={setSearchTerm}
                       onLanguageChange={props.onLanguageChange}
                       onSearch={props.onSearch}
+                      bloomLogin={props.bloomLogin}
+                      onBloomLibraryLogin={props.onBloomLibraryLogin}
                     />
                   )}
                 </div>

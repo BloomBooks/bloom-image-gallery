@@ -17,6 +17,8 @@ import {
 import { SearchBar } from "./SearchBar";
 import { BusyCountdown } from "./BusyCountdown";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
+import { useGatewaySignIn } from "./hooks/useGatewaySignIn";
+import { GatewayRefusalAlert } from "./GatewayRefusalAlert";
 
 // Providers that catch their own failures (see failedSearch) resolve with an error and no
 // images, rather than rejecting.
@@ -34,6 +36,14 @@ export const ImageSearch: React.FunctionComponent<{
   onLanguageChange?: (lang: string) => void;
   // Called once per search (not per page) with what was searched for and what came back.
   onSearch?: (report: ISearchReport) => void;
+  // Names the user's current Bloom Library login, or undefined when they are not logged in (see
+  // IImageGalleryProps.bloomLogin). When the gateway refused a search (no login, or an account
+  // that may not use Bloom's keys) and this is a login other than the one the search was sent
+  // under, the search runs again.
+  bloomLogin?: string;
+  // Asks the host to sign the user in to Bloom. Without it, the gallery still says that signing
+  // in is needed but offers no button.
+  onBloomLibraryLogin?: () => void;
 }> = (props) => {
   const l10n = useL10n();
   const theme = useTheme();
@@ -98,6 +108,22 @@ export const ImageSearch: React.FunctionComponent<{
     }
   }
 
+  const { needsSignIn, requestSent } = useGatewaySignIn({
+    provider: props.provider,
+    bloomLogin: props.bloomLogin,
+    searchResult,
+    isLoading,
+    retryRefusedPage: () => {
+      if (searchResult?.images.length) loadNextPage();
+      else searchForImages(previousSearchTerm, previousLanguage);
+    },
+  });
+  // A selected image's details take the place of the source's "More", where the user can save a
+  // key of their own instead of signing in, so signing in being needed clears the selection.
+  useEffect(() => {
+    if (needsSignIn) props.handleSelection(undefined);
+  }, [needsSignIn]);
+
   // Gets one page of results for the current search, asking a busy source once more after the
   // wait it asked for, which counts down in front of the user. If the search is replaced before
   // it answers, the returned promise never settles, and a busy answer starts no countdown.
@@ -110,7 +136,10 @@ export const ImageSearch: React.FunctionComponent<{
     const isCurrent = () => search === currentSearch.current;
     return new Promise((resolve, reject) => {
       searchWithOneRetryWhenBusy(
-        () => props.provider.search(term, pageZeroIndexed, language),
+        () => {
+          requestSent();
+          return props.provider.search(term, pageZeroIndexed, language);
+        },
         (seconds) =>
           isCurrent() ? busyCountdown.wait(seconds) : new Promise<void>(() => {})
       ).then(
@@ -251,6 +280,7 @@ export const ImageSearch: React.FunctionComponent<{
           initialLanguage={props.lang}
           initialSearchTerm={props.initialSearchTerm}
           onSearchTermChange={props.onSearchTermChange}
+          disabled={needsSignIn}
           onSearch={(term, lang) => {
             searchForImages(term, lang);
             // store the term and language for paging
@@ -273,6 +303,11 @@ export const ImageSearch: React.FunctionComponent<{
             {l10n("ImageLibrary.SourceBusy", "{0} is busy. Trying again in {1} seconds…", props.provider.label, `${busySecondsLeft}`)}
           </Alert>
         )}
+        <GatewayRefusalAlert
+          refusal={searchResult?.gatewayRefusal}
+          sourceLabel={props.provider.label}
+          onSignIn={props.onBloomLibraryLogin}
+        />
         {searchResult?.totalImages !== undefined && (
           <div
             css={css`
@@ -295,7 +330,10 @@ export const ImageSearch: React.FunctionComponent<{
           handleSelection={props.handleSelection}
           isLoading={isLoading}
           error={errorMessage}
-          onBottomReached={() => loadNextPage()}
+          // Until the login or the user's own key changes, more pages would only be refused again.
+          onBottomReached={
+            searchResult?.gatewayRefusal ? undefined : () => loadNextPage()
+          }
           selectedImageKey={props.selectedImageKey}
           searchId={searchCount}
         />

@@ -27,6 +27,9 @@ export const SearchBar: React.FunctionComponent<{
   initialSearchTerm?: string;
   onSearchTermChange?: (term: string) => void;
   onSearch: (searchTerm: string, language: string) => void;
+  // Turns off every control, for a source that cannot search until the user does something
+  // else first (such as signing in).
+  disabled?: boolean;
 }> = (props) => {
   const l10n = useL10n();
   const [searchLanguage, setSearchLanguage] = React.useState(
@@ -69,6 +72,7 @@ export const SearchBar: React.FunctionComponent<{
             <Button
               variant="contained"
               size="small"
+              disabled={props.disabled}
               onClick={() => props.onSearch(searchTerm, searchLanguage)}
               startIcon={<SearchIcon />}
             >
@@ -81,6 +85,7 @@ export const SearchBar: React.FunctionComponent<{
                 label={l10n("ImageLibrary.Search", "Search")}
                 variant="outlined"
                 size="small"
+                disabled={props.disabled}
                 value={searchTerm}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && searchTerm.trim()) {
@@ -97,7 +102,7 @@ export const SearchBar: React.FunctionComponent<{
                 variant="contained"
                 disableElevation
                 aria-label={l10n("ImageLibrary.Search", "Search")}
-                disabled={!searchTerm.trim()}
+                disabled={props.disabled || !searchTerm.trim()}
                 onClick={() => props.onSearch(searchTerm, searchLanguage)}
                 css={css`
                   flex: none;
@@ -118,6 +123,7 @@ export const SearchBar: React.FunctionComponent<{
           value={searchLanguage}
           onChange={handleLanguageChange}
           size="small"
+          disabled={props.disabled}
         >
           {props.provider.languages.map((value) => {
             return (
