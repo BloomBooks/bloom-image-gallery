@@ -114,11 +114,15 @@ export const ImageSearch: React.FunctionComponent<{
     searchResult,
     isLoading,
     retryRefusedPage: () => {
-      if (searchResult && searchResult.images.length > 0) loadNextPage();
+      if (searchResult?.images.length) loadNextPage();
       else searchForImages(previousSearchTerm, previousLanguage);
     },
-    handleSelection: props.handleSelection,
   });
+  // A selected image's details take the place of the source's "More", where the user can save a
+  // key of their own instead of signing in, so signing in being needed clears the selection.
+  useEffect(() => {
+    if (needsSignIn) props.handleSelection(undefined);
+  }, [needsSignIn]);
 
   // Gets one page of results for the current search, asking a busy source once more after the
   // wait it asked for, which counts down in front of the user. If the search is replaced before

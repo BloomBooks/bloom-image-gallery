@@ -94,7 +94,7 @@ export function searchFailureMessage(
   source: Pick<ISearchProvider, "label" | "local">,
   l10n: L10nFunc
 ): string | undefined {
-  // ImageSearch shows its own message for these, with a Sign In button when signing in would help.
+  // GatewayRefusalAlert shows these, with a Sign In button when signing in would help.
   if (result?.gatewayRefusal) return undefined;
   if (failedForBeingOffline(result, source))
     return l10n("ImageLibrary.CannotReachSource", "Could not reach {0}. Check that this computer is connected to the internet.", source.label);
