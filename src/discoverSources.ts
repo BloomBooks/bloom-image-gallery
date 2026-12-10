@@ -3,7 +3,6 @@ import { basePathPrefix, port } from "../common/locations";
 import type { IImageGalleryProps } from "./App";
 import { ISearchProvider } from "./search-providers/imageProvider";
 import { Pixabay } from "./search-providers/PixabayProvider";
-import { OpenVerse } from "./search-providers/OpenVerseProvider";
 import { ArtOfReadingProvider } from "./search-providers/ArtOfReadingProvider";
 
 export interface IDiscoverSourcesOptions extends Pick<
@@ -25,7 +24,7 @@ export interface IDiscoverSourcesOptions extends Pick<
 /**
  * Finds the gallery's sources: the online ones at once, then the collections installed on this
  * computer, which the host lists over HTTP. Then it opens the gallery on the source the host asked
- * for, if it is there and usable, and otherwise on Openverse.
+ * for, if it is there and usable, and otherwise on Pixabay.
  *
  * The list of local collections can take most of a second, and the user may pick a file or a
  * source while it comes. Opening a source then would throw their choice away (ImageSearch clears
@@ -45,8 +44,6 @@ export async function discoverSources(
     options.addSource(provider);
     sources.push(provider);
   };
-  const openVerse = new OpenVerse();
-  found(openVerse);
   found(pixabay);
   // Each local image collection (e.g. Art of Reading) becomes its own source.
   const collectionsBaseUrl =
@@ -87,6 +84,6 @@ export async function discoverSources(
   if (options.userHasChosen()) return;
   options.openOn(
     sources.find((p) => p.id === options.initialProviderId && p.isReady) ??
-      openVerse,
+      pixabay,
   );
 }

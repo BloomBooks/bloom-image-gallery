@@ -117,8 +117,8 @@ export interface ISearchReport {
 // in the image gallery tool for choosing images.
 // enhance: an Image could be an array of different available sizes (e.g. pixabay has several), and the user could choose
 export interface IImage extends BloomMediaMetadata {
-  // Which ISearchProvider this image came from ("pixabay", "openverse", a local collection
-  // slug, or "local-disk" for a file the user opened). The gallery stamps this on, so
+  // Which ISearchProvider this image came from ("pixabay", a local collection slug, or
+  // "local-disk" for a file the user opened). The gallery stamps this on, so
   // providers do not have to; the host needs it to report where images actually come from.
   providerId?: string;
   thumbnailUrl: string;
