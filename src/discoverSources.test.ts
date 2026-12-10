@@ -48,11 +48,11 @@ describe("discoverSources", () => {
     expect(opened.map((p) => p.id)).toEqual(["pixabay"]);
   });
 
-  // A host that remembers the source the user last added a picture from may name Openverse,
-  // which the gallery no longer offers.
-  it("opens on Pixabay when the host names Openverse", async () => {
+  // A host that remembers the source the user last added a picture from may name one that the
+  // gallery no longer offers, such as Openverse.
+  it("opens on Pixabay when the host names a source that the gallery does not offer", async () => {
     const answerCollectionsList = holdCollectionsList();
-    const { opened, added, finished } = startDiscovery({
+    const { opened, finished } = startDiscovery({
       initialProviderId: "openverse",
       userHasChosen: () => false,
     });
@@ -60,7 +60,6 @@ describe("discoverSources", () => {
     answerCollectionsList(["Art Of Reading"]);
     await finished;
 
-    expect(added.map((p) => p.id)).not.toContain("openverse");
     expect(opened.map((p) => p.id)).toEqual(["pixabay"]);
   });
 

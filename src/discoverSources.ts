@@ -44,7 +44,6 @@ export async function discoverSources(
     options.addSource(provider);
     sources.push(provider);
   };
-  // OpenVerseProvider stays in this repo, but the gallery does not offer Openverse.
   found(pixabay);
   // Each local image collection (e.g. Art of Reading) becomes its own source.
   const collectionsBaseUrl =
