@@ -23,7 +23,15 @@ describe("scaledToFit", () => {
   });
 });
 
-const kGateway = "https://api.bloomlibrary.org/v1/gateway/pixabay";
+// Where a host such as Bloom points the gallery: its own server, which passes each request on to
+// the gateway with the user's Bloom Library login.
+const kHostGateway = "http://localhost:8089/bloom/api/gateway";
+const kGateway = `${kHostGateway}/pixabay`;
+
+// A Pixabay source as the gallery makes it, with the host's gateway and, if given, the user's key.
+function newPixabay(initialKey?: string): Pixabay {
+  return new Pixabay({ initialKey, gatewayBaseUrl: kHostGateway });
+}
 
 // A stand-in for the browser's localStorage, which the node test environment lacks.
 function fakeLocalStorage(): Storage {
@@ -74,7 +82,7 @@ describe("Pixabay search", () => {
   });
 
   it("searches through the gateway when there is no key", async () => {
-    const pixabay = new Pixabay();
+    const pixabay = newPixabay();
     await pixabay.search("red bus", 1, "fr");
     const url = requestedUrl(get);
     expect(`${url.origin}${url.pathname}`).toBe(kGateway);
@@ -83,17 +91,8 @@ describe("Pixabay search", () => {
     expect(url.searchParams.has("key")).toBe(false);
   });
 
-  it("uses the gateway the host names", async () => {
-    await new Pixabay({
-      gatewayBaseUrl: "https://staging-api.bloomlibrary.org/v1/gateway",
-    }).search("cat", 0, "en");
-    expect(requestedUrl(get).href).toMatch(
-      /^https:\/\/staging-api\.bloomlibrary\.org\/v1\/gateway\/pixabay\?/
-    );
-  });
-
   it("calls Pixabay directly with the user's own key", async () => {
-    await new Pixabay({ initialKey: "my-key" }).search("cat", 0, "de");
+    await newPixabay("my-key").search("cat", 0, "de");
     const url = requestedUrl(get);
     expect(url.origin).toBe("https://pixabay.com");
     expect(url.searchParams.get("key")).toBe("my-key");
@@ -101,7 +100,7 @@ describe("Pixabay search", () => {
   });
 
   it("goes back to the gateway when the user clears their key", async () => {
-    const pixabay = new Pixabay({ initialKey: "my-key" });
+    const pixabay = newPixabay("my-key");
     localStorage.setItem("pixabayApiKey", "");
     await pixabay.search("cat", 0, "en");
     expect(requestedUrl(get).href.startsWith(kGateway)).toBe(true);
@@ -111,7 +110,7 @@ describe("Pixabay search", () => {
     get.mockRejectedValue(
       answeredError(429, { code: "busy", retryAfterSeconds: 12 })
     );
-    const result = await new Pixabay().search("cat", 0, "en");
+    const result = await newPixabay().search("cat", 0, "en");
     expect(result.retryAfterSeconds).toBe(12);
     expect(result.images).toEqual([]);
   });
@@ -120,7 +119,7 @@ describe("Pixabay search", () => {
     get.mockRejectedValue(
       answeredError(429, { code: "busy", retryAfterSeconds: 12 })
     );
-    const pixabay = new Pixabay();
+    const pixabay = newPixabay();
     const result = await searchWithOneRetryWhenBusy(
       () => pixabay.search("cat", 0, "en"),
       async () => {}
@@ -131,9 +130,33 @@ describe("Pixabay search", () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 
+  // The error codes that come with these answers are not settled, so only the status counts.
+  it.each([
+    [401, "needsLogin"],
+    [403, "blocked"],
+  ])("reads a gateway %i as the refusal %s, whatever its error code", async (status, refusal) => {
+    get.mockRejectedValue(answeredError(status, { code: "someCodeNotYetSettled" }));
+    const pixabay = newPixabay();
+    const result = await pixabay.search("cat", 0, "en");
+    expect(result.gatewayRefusal).toBe(refusal);
+    expect(result.images).toEqual([]);
+    // The gallery shows its own message instead of the error text.
+    expect(searchFailureMessage(result, pixabay, defaultL10n)).toBeUndefined();
+  });
+
+  it.each([401, 403])(
+    "does not blame the Bloom Library login when Pixabay itself answers %i",
+    async (status) => {
+      get.mockRejectedValue(answeredError(status, `[ERROR ${status}]`));
+      const result = await newPixabay("my-key").search("cat", 0, "en");
+      expect(result.gatewayRefusal).toBeUndefined();
+      expect(result.error).toBeTruthy();
+    }
+  );
+
   it("treats an unknown error code as unavailable, with no wait", async () => {
     get.mockRejectedValue(answeredError(503, { code: "somethingNew" }));
-    const result = await new Pixabay().search("cat", 0, "en");
+    const result = await newPixabay().search("cat", 0, "en");
     expect(result.retryAfterSeconds).toBeUndefined();
     expect(result.error).toBeTruthy();
     expect(result.offline).toBe(false);
@@ -142,7 +165,7 @@ describe("Pixabay search", () => {
   it("never logs the user's own key when a search fails", async () => {
     const logged = vi.mocked(console.error);
     get.mockRejectedValue(failedRequestWithKey("my-secret-key"));
-    await new Pixabay({ initialKey: "my-secret-key" }).search("cat", 0, "en");
+    await newPixabay("my-secret-key").search("cat", 0, "en");
     expect(logged).toHaveBeenCalled();
     expect(loggedErrors(logged)).not.toContain("my-secret-key");
   });
@@ -150,9 +173,22 @@ describe("Pixabay search", () => {
   it("treats a response the browser could not read as offline", async () => {
     // Cloudflare's own errors carry no CORS headers, so they arrive with no response.
     get.mockRejectedValue(new AxiosError("Network Error", "ERR_NETWORK"));
-    const result = await new Pixabay().search("cat", 0, "en");
+    const result = await newPixabay().search("cat", 0, "en");
     expect(result.retryAfterSeconds).toBeUndefined();
     expect(result.offline).toBe(true);
+  });
+
+  it("treats a host that could not reach the gateway as offline", async () => {
+    get.mockRejectedValue(answeredError(502, { code: "unreachable" }));
+    const result = await newPixabay().search("cat", 0, "en");
+    expect(result.gatewayRefusal).toBeUndefined();
+    expect(result.offline).toBe(true);
+  });
+
+  it("does not treat other gateway failures as offline", async () => {
+    get.mockRejectedValue(answeredError(502, { code: "somethingElse" }));
+    const result = await newPixabay().search("cat", 0, "en");
+    expect(result.offline).toBe(false);
   });
 });
 
@@ -179,7 +215,7 @@ describe("Pixabay pasted-link lookup", () => {
   });
 
   it("looks the image up through the gateway when there is no key", async () => {
-    const image = await new PixabayMetadataProvider().getMetadata(
+    const image = await new PixabayMetadataProvider(kHostGateway).getMetadata(
       pageUrl,
       imageUrl
     );
@@ -190,29 +226,18 @@ describe("Pixabay pasted-link lookup", () => {
     expect(image?.credits).toContain("ann");
   });
 
-  it("looks the image up through the gateway the host names", async () => {
-    await new PixabayMetadataProvider(
-      "https://staging-api.bloomlibrary.org/v1/gateway"
-    ).getMetadata(pageUrl, imageUrl);
-    const url = requestedUrl(get);
-    expect(`${url.origin}${url.pathname}`).toBe(
-      "https://staging-api.bloomlibrary.org/v1/gateway/pixabay"
-    );
-    expect(url.searchParams.get("id")).toBe("8142339");
-  });
-
   it("never logs the user's own key when a lookup fails", async () => {
     localStorage.setItem("pixabayApiKey", "my-secret-key");
     const logged = vi.mocked(console.error);
     get.mockRejectedValue(failedRequestWithKey("my-secret-key"));
-    await new PixabayMetadataProvider().getMetadata(pageUrl, imageUrl);
+    await new PixabayMetadataProvider(kHostGateway).getMetadata(pageUrl, imageUrl);
     expect(logged).toHaveBeenCalled();
     expect(loggedErrors(logged)).not.toContain("my-secret-key");
   });
 
   it("looks the image up directly with the user's own key", async () => {
     localStorage.setItem("pixabayApiKey", "my-key");
-    await new PixabayMetadataProvider().getMetadata(pageUrl, imageUrl);
+    await new PixabayMetadataProvider(kHostGateway).getMetadata(pageUrl, imageUrl);
     const url = requestedUrl(get);
     expect(url.origin).toBe("https://pixabay.com");
     expect(url.searchParams.get("key")).toBe("my-key");
