@@ -37,12 +37,15 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "Common.License": "License",
   "EditTab.PasteButton": "Paste",
 
+  // Account strings, general enough for any feature that needs the user signed in to Bloom
+  "Account.SignIn": "Sign In",
+  "Account.SignInToUseFeature":
+    "To use this feature you need to be signed into Bloom.",
+
   // Image library strings
   "ImageLibrary.AboutArtOfReading": "About Art of Reading",
   "ImageLibrary.AboutOpenVerse": "About Openverse",
   "ImageLibrary.AboutPixabay": "About Pixabay",
-  "ImageLibrary.AccountCannotUseBloomKey":
-    'This Bloom Library account cannot search {0} with Bloom\'s API key. You can use your own API key, under "More" on the right.',
   "ImageLibrary.ArtOfReadingDescription":
     "International Illustrations: Art of Reading 3.0 is a collection of over 11,000 images. The collection is designed for use in the preparation of a wide variety of literacy and educational materials, such as shellbooks, primers, news-sheets, posters, and other culturally appropriate materials. These images are black and white line drawings collected from SIL and national artists from around the world.",
   "ImageLibrary.ArtOfReadingNotReadyInstructions":
@@ -57,7 +60,6 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "ImageLibrary.DownloadArtOfReading":
     "Download and install the Art of Reading Installer",
   "ImageLibrary.ImageCount": "{0} images",
-  "ImageLibrary.LogInToBloomLibrary": "Log in to Bloom Library",
   "ImageLibrary.More": "More",
   "ImageLibrary.MoreInfo": "More info",
   "ImageLibrary.NoMatchesFound": "No matches found",
@@ -78,6 +80,8 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "ImageLibrary.PixabayFindKey":
     'Copy the API key shown on that page, next to "Your API key:"',
   "ImageLibrary.PixabayStep4": "Paste it below",
+  "ImageLibrary.ProblemReachingSource":
+    "There was a problem reaching {0}. If this continues, use the option under 'More' on the right.",
   "ImageLibrary.PreviewTooLarge":
     "This image is too large to preview here, but you can still use it.",
   "ImageLibrary.PreviewUnavailable": "This image could not be previewed.",
@@ -86,8 +90,6 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
   "ImageLibrary.Search": "Search",
   "ImageLibrary.Source": "Source",
   "ImageLibrary.SourceBusy": "{0} is busy. Trying again in {1} seconds…",
-  "ImageLibrary.SourceNeedsBloomLogin":
-    'To search {0} with Bloom\'s API key, log in to Bloom Library. Or you can use your own API key, under "More" on the right.',
   "ImageLibrary.SourceStillBusy":
     "{0} is still busy. Please try again in a few minutes.",
   "ImageLibrary.ThisComputer": "This Computer",

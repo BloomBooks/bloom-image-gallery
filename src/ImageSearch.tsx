@@ -39,8 +39,8 @@ export const ImageSearch: React.FunctionComponent<{
   // that may not use Bloom's keys) and this is a login other than the one the search was sent
   // under, the search runs again.
   bloomLogin?: string;
-  // Asks the host to log the user in to Bloom Library. Without it, the gallery still says a
-  // login is needed but offers no button.
+  // Asks the host to sign the user in to Bloom. Without it, the gallery still says that signing
+  // in is needed but offers no button.
   onBloomLibraryLogin?: () => void;
 }> = (props) => {
   const l10n = useL10n();
@@ -111,6 +111,16 @@ export const ImageSearch: React.FunctionComponent<{
   const login = React.useRef(props.bloomLogin);
   login.current = props.bloomLogin;
   const loginOfRequest = React.useRef<string>();
+  // Counts the times the user saved a different key of their own for this source, and the
+  // count when the latest request was sent: a refused search runs again with the new key.
+  const [ownKeyChanges, setOwnKeyChanges] = React.useState(0);
+  const ownKeyChangesNow = React.useRef(0);
+  ownKeyChangesNow.current = ownKeyChanges;
+  const ownKeyChangesOfRequest = React.useRef(0);
+  useEffect(
+    () => props.provider.onOwnKeyChange?.(() => setOwnKeyChanges((n) => n + 1)),
+    [props.provider]
+  );
 
   // Gets one page of results for the current search, asking a busy source once more after the
   // wait it asked for, which counts down in front of the user. If the search is replaced before
@@ -126,6 +136,7 @@ export const ImageSearch: React.FunctionComponent<{
       searchWithOneRetryWhenBusy(
         () => {
           loginOfRequest.current = login.current;
+          ownKeyChangesOfRequest.current = ownKeyChangesNow.current;
           return props.provider.search(term, pageZeroIndexed, language);
         },
         (seconds) =>
@@ -174,22 +185,23 @@ export const ImageSearch: React.FunctionComponent<{
       });
   }
 
-  // Once the user logs in, or logs in as someone else, ask again for the page that the gateway
-  // refused, so that its results appear without the user having to search again: the first
-  // page, or the next page after the images already shown. The login may finish before or after
-  // the refusal arrives, so this compares the login now with the one the refused request was
-  // sent under.
+  // Once the user logs in, logs in as someone else, or saves a key of their own, ask again for
+  // the page that the gateway refused, so that its results appear without the user having to
+  // search again: the first page, or the next page after the images already shown. The change
+  // may come before or after the refusal arrives, so this compares the login and key now with
+  // the ones the refused request was sent with.
   useEffect(() => {
-    if (
-      !searchResult?.gatewayRefusal ||
-      isLoading ||
-      !props.bloomLogin ||
-      props.bloomLogin === loginOfRequest.current
-    )
+    const loginChanged =
+      !!props.bloomLogin && props.bloomLogin !== loginOfRequest.current;
+    const ownKeyChanged = ownKeyChanges !== ownKeyChangesOfRequest.current;
+    if (!searchResult?.gatewayRefusal || isLoading || !(loginChanged || ownKeyChanged))
       return;
     if (searchResult.images.length > 0) loadNextPage();
     else searchForImages(previousSearchTerm, previousLanguage);
-  }, [props.bloomLogin, searchResult]);
+  }, [props.bloomLogin, ownKeyChanges, searchResult]);
+
+  // Until the user signs in (or saves a key of their own), a search would only be refused again.
+  const needsSignIn = searchResult?.gatewayRefusal === "needsLogin";
 
   function loadNextPage(): void {
     if (searchResult && !isLoading) {
@@ -285,6 +297,7 @@ export const ImageSearch: React.FunctionComponent<{
           initialLanguage={props.lang}
           initialSearchTerm={props.initialSearchTerm}
           onSearchTermChange={props.onSearchTermChange}
+          disabled={needsSignIn}
           onSearch={(term, lang) => {
             searchForImages(term, lang);
             // store the term and language for paging
@@ -307,26 +320,34 @@ export const ImageSearch: React.FunctionComponent<{
             {l10n("ImageLibrary.SourceBusy", "{0} is busy. Trying again in {1} seconds…", props.provider.label, `${busySecondsLeft}`)}
           </Alert>
         )}
-        {searchResult?.gatewayRefusal && (
+        {needsSignIn && (
           <Alert
-            severity="info"
-            sx={{ marginTop: 2 }}
-            action={
-              searchResult.gatewayRefusal === "needsLogin" &&
-              props.onBloomLibraryLogin && (
+            severity="warning"
+            sx={{ marginTop: 2, "& .MuiAlert-message": { flex: 1 } }}
+          >
+            {l10n("Account.SignInToUseFeature", "To use this feature you need to be signed into Bloom.")}
+            {props.onBloomLibraryLogin && (
+              <div
+                css={css`
+                  display: flex;
+                  justify-content: flex-end;
+                  margin-top: 8px;
+                `}
+              >
                 <Button
-                  color="inherit"
+                  variant="contained"
                   size="small"
                   onClick={props.onBloomLibraryLogin}
                 >
-                  {l10n("ImageLibrary.LogInToBloomLibrary", "Log in to Bloom Library")}
+                  {l10n("Account.SignIn", "Sign In")}
                 </Button>
-              )
-            }
-          >
-            {searchResult.gatewayRefusal === "needsLogin"
-              ? l10n("ImageLibrary.SourceNeedsBloomLogin", "To search {0} with Bloom's API key, log in to Bloom Library. Or you can use your own API key, under \"More\" on the right.", props.provider.label)
-              : l10n("ImageLibrary.AccountCannotUseBloomKey", "This Bloom Library account cannot search {0} with Bloom's API key. You can use your own API key, under \"More\" on the right.", props.provider.label)}
+              </div>
+            )}
+          </Alert>
+        )}
+        {searchResult?.gatewayRefusal === "blocked" && (
+          <Alert severity="error" sx={{ marginTop: 2 }}>
+            {l10n("ImageLibrary.ProblemReachingSource", "There was a problem reaching {0}. If this continues, use the option under 'More' on the right.", props.provider.label)}
           </Alert>
         )}
         {searchResult?.totalImages !== undefined && (
@@ -351,7 +372,7 @@ export const ImageSearch: React.FunctionComponent<{
           handleSelection={props.handleSelection}
           isLoading={isLoading}
           error={errorMessage}
-          // Until the host says the login has changed, more pages would only be refused again.
+          // Until the login or the user's own key changes, more pages would only be refused again.
           onBottomReached={
             searchResult?.gatewayRefusal ? undefined : () => loadNextPage()
           }

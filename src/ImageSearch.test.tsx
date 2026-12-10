@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -16,24 +17,51 @@ import {
 } from "./search-providers/imageProvider";
 import { stubObservers } from "./stubObservers";
 
-const kLoginMessage =
-  /To search Pixabay with Bloom's API key, log in to Bloom Library/;
+const kLoginMessage = /To use this feature you need to be signed into Bloom\./;
 const kBlockedMessage =
-  /This Bloom Library account cannot search Pixabay with Bloom's API key/;
+  /There was a problem reaching Pixabay\. If this continues, use the option under 'More' on the right\./;
 
-// A source whose searches answer with whatever the test queues, and then with no images.
+// A source whose searches answer with whatever the test queues, and then with no images. Like
+// Pixabay, it can take a key of the user's own: saveOwnKey stands for the user saving a
+// different key.
 function fakeSource(...answers: ISearchResult[]) {
   const search = vi.fn(
     async (): Promise<ISearchResult> => answers.shift() ?? { images: [] }
   );
+  const ownKeyListeners = new Set<() => void>();
   const provider: ISearchProvider = {
     label: "Pixabay",
     id: "pixabay",
     isReady: true,
+    languages: ["en", "fr"],
     search,
+    onOwnKeyChange: (listener) => {
+      ownKeyListeners.add(listener);
+      return () => ownKeyListeners.delete(listener);
+    },
   };
-  return { provider, search };
+  const saveOwnKey = () =>
+    act(() => ownKeyListeners.forEach((listener) => listener()));
+  return { provider, search, saveOwnKey };
 }
+
+// The severity of the alert that holds this text, such as "Warning" or "Error".
+function severityOf(text: RegExp): string | undefined {
+  const alert = screen.getByText(text).closest(".MuiAlert-root");
+  return alert?.className.match(/MuiAlert-standard(\w+)/)?.[1];
+}
+
+// The search box, the search button and the language menu.
+function searchControls() {
+  return [
+    screen.getByRole("textbox"),
+    screen.getByRole("button", { name: "Search" }),
+    screen.getByRole("combobox"),
+  ];
+}
+const isDisabled = (control: HTMLElement) =>
+  control.hasAttribute("disabled") ||
+  control.getAttribute("aria-disabled") === "true";
 
 const kNeedsLogin: ISearchResult = {
   images: [],
@@ -80,18 +108,53 @@ describe("ImageSearch when the gateway refuses a search", () => {
     vi.unstubAllGlobals();
   });
 
-  it("says a login is needed, in place of the error text, with no button when the host cannot log in", async () => {
+  it("warns that signing in is needed, in place of the error text, with no button when the host cannot sign in", async () => {
     const { provider } = fakeSource(kNeedsLogin);
     renderSearch({ provider });
     searchFor("cat");
     expect(await screen.findByText(kLoginMessage)).toBeTruthy();
+    expect(severityOf(kLoginMessage)).toBe("Warning");
     expect(screen.queryByText(/Failed to fetch/)).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Log in to Bloom Library" })
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign In" })).toBeNull();
   });
 
-  it("says the account cannot use Bloom's key, with no login button, when the gateway blocks it", async () => {
+  it("turns off the search controls until the user signs in", async () => {
+    const { provider } = fakeSource(kNeedsLogin, { images: [], totalImages: 0 });
+    const view = renderSearch({ provider });
+    searchFor("cat");
+    await screen.findByText(kLoginMessage);
+    expect(searchControls().map(isDisabled)).toEqual([true, true, true]);
+    view.rerender({ bloomLogin: "login-2" });
+    await screen.findByText("No matches found");
+    expect(searchControls().map(isDisabled)).toEqual([false, false, false]);
+  });
+
+  it("searches again, and turns the controls back on, when the user saves a key of their own", async () => {
+    const { provider, search, saveOwnKey } = fakeSource(kNeedsLogin, {
+      images: [],
+      totalImages: 0,
+    });
+    renderSearch({ provider });
+    searchFor("red bus");
+    await screen.findByText(kLoginMessage);
+    saveOwnKey();
+    await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    expect(search.mock.calls[1]).toEqual(["red bus", 0, "en"]);
+    await waitFor(() => expect(screen.queryByText(kLoginMessage)).toBeNull());
+    expect(searchControls().map(isDisabled)).toEqual([false, false, false]);
+  });
+
+  it("does not search again for a key of the user's own when the last search was not refused", async () => {
+    const { provider, search, saveOwnKey } = fakeSource({ images: [], totalImages: 0 });
+    renderSearch({ provider });
+    searchFor("cat");
+    await screen.findByText("No matches found");
+    saveOwnKey();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a refused account a problem reaching the source, with no button and the controls still on", async () => {
     const { provider, search } = fakeSource(
       kBlocked,
       { images: [], totalImages: 0 }
@@ -99,25 +162,23 @@ describe("ImageSearch when the gateway refuses a search", () => {
     const view = renderSearch({ provider, onBloomLibraryLogin: () => {} });
     searchFor("cat");
     expect(await screen.findByText(kBlockedMessage)).toBeTruthy();
+    expect(severityOf(kBlockedMessage)).toBe("Error");
     expect(screen.queryByText(kLoginMessage)).toBeNull();
     expect(screen.queryByText(/Failed to fetch/)).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Log in to Bloom Library" })
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign In" })).toBeNull();
+    expect(searchControls().map(isDisabled)).toEqual([false, false, false]);
     // Logging in as someone else may be allowed, so a new login asks again.
     view.rerender({ bloomLogin: "login-other-account" });
     await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText(kBlockedMessage)).toBeNull());
   });
 
-  it("asks the host to log in when the user clicks the login button", async () => {
+  it("asks the host to sign in when the user clicks Sign In", async () => {
     const { provider } = fakeSource(kNeedsLogin);
     const onBloomLibraryLogin = vi.fn();
     renderSearch({ provider, onBloomLibraryLogin });
     searchFor("cat");
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Log in to Bloom Library" })
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sign In" }));
     expect(onBloomLibraryLogin).toHaveBeenCalledTimes(1);
   });
 

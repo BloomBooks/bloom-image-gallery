@@ -91,6 +91,7 @@ export class Pixabay implements ISearchProvider {
   private totalHits: number = 0;
   private readonly onKeyChange?: (key: string) => void;
   private readonly gatewayBaseUrl: string;
+  private readonly ownKeyListeners = new Set<() => void>();
 
   constructor(options: {
     initialKey?: string;
@@ -108,6 +109,21 @@ export class Pixabay implements ISearchProvider {
 
   // Pixabay needs no key of the user's own: without one, searches go through Bloom's gateway.
   public readonly isReady = true;
+
+  public onOwnKeyChange(listener: () => void): () => void {
+    this.ownKeyListeners.add(listener);
+    return () => this.ownKeyListeners.delete(listener);
+  }
+
+  // Saves the key the user entered (an empty one means none), tells the host, and tells the
+  // listeners if it differs from the saved one. The field saves each time it loses focus, so
+  // most saves change nothing.
+  private saveOwnKey(key: string, save: (key: string) => void): void {
+    const changed = key !== (ownPixabayKey() ?? "");
+    save(key);
+    this.onKeyChange?.(key);
+    if (changed) this.ownKeyListeners.forEach((listener) => listener());
+  }
 
   public async search(
     searchTerm: string,
@@ -238,9 +254,8 @@ export class Pixabay implements ISearchProvider {
               onChange={(e) => setKeyInTextField(e.target.value)}
               onBlur={() => {
                 const trimmedKey = keyInTextField.trim();
-                setApiKey(trimmedKey);
                 setKeyInTextField(trimmedKey);
-                this.onKeyChange?.(trimmedKey);
+                this.saveOwnKey(trimmedKey, setApiKey);
               }}
               fullWidth
               InputProps={{
@@ -253,8 +268,7 @@ export class Pixabay implements ISearchProvider {
                       onClick={async () => {
                         const text = (await navigator.clipboard.readText()).trim();
                         setKeyInTextField(text);
-                        setApiKey(text);
-                        this.onKeyChange?.(text);
+                        this.saveOwnKey(text, setApiKey);
                       }}
                     >
                       <ContentPasteIcon />

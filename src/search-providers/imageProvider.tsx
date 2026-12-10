@@ -20,6 +20,10 @@ export interface ISearchProvider {
   ): Promise<ISearchResult>;
   checkReadiness?(): Promise<ISearchProvider>;
   aboutComponent?(): JSX.Element;
+  // For a source that can use a key of the user's own: calls the listener whenever the user
+  // saves a key that differs from the one before, so that a search refused for want of a login
+  // can run again with the new key. Returns a function that stops the calls.
+  onOwnKeyChange?(listener: () => void): () => void;
 }
 
 export interface ISearchResult {

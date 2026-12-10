@@ -65,9 +65,9 @@ export interface IImageGalleryProps {
    *  (see gatewayBaseUrl). When the gateway refused a search (no login, or an account that may
    *  not use Bloom's keys) and this changes, the search runs again. */
   bloomLogin?: string;
-  /** Called when the user clicks the button to log in to Bloom Library, which the gallery shows
-   *  when the gateway refuses a search because the user is not logged in. The host starts its
-   *  login and, once it succeeds, passes a new bloomLogin. */
+  /** Called when the user clicks the Sign In button, which the gallery shows when the gateway
+   *  refuses a search because the user is not signed in to Bloom. The host starts its login
+   *  and, once it succeeds, passes a new bloomLogin. Without it, the gallery shows no button. */
   onBloomLibraryLogin?: () => void;
   /** Called when the user changes the search language; host should persist the new value. */
   onLanguageChange?: (lang: string) => void;

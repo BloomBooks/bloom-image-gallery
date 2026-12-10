@@ -51,6 +51,9 @@ describe("App and the Bloom Library login", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
     get = vi.spyOn(axios, "get").mockImplementation(async (url) => {
+      if (url.startsWith("https://pixabay.com/api/")) {
+        return { data: { totalHits: 0, hits: [] } };
+      }
       if (url.includes("/gateway/pixabay")) {
         // Refuse a search that the host could not log in, as the gateway will.
         if (!hostIsLoggedIn) throw answeredError(401, { code: "loginRequired" });
@@ -76,14 +79,32 @@ describe("App and the Bloom Library login", () => {
   it("searches again after the host logs the user in, without sending the login marker anywhere", async () => {
     const onBloomLibraryLogin = vi.fn();
     const view = await searchPixabay({ onBloomLibraryLogin });
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Log in to Bloom Library" })
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sign In" }));
     expect(onBloomLibraryLogin).toHaveBeenCalledTimes(1);
     hostIsLoggedIn = true;
     view.rerender({ onBloomLibraryLogin, bloomLogin: "login-marker-1" });
     await waitFor(() => expect(searches()).toHaveLength(2));
     expect(await screen.findByText("No matches found")).toBeTruthy();
     expect(JSON.stringify(get.mock.calls)).not.toContain("login-marker-1");
+  });
+
+  it("searches Pixabay directly once a signed-out user saves a key of their own, and only once", async () => {
+    await searchPixabay();
+    await screen.findByText(/you need to be signed into Bloom/);
+    const pixabayCalls = () =>
+      get.mock.calls.filter((call) => `${call[0]}`.startsWith("https://pixabay.com/api/"));
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    const field = screen.getByLabelText("Pixabay API Key");
+    fireEvent.change(field, { target: { value: "my-key" } });
+    fireEvent.blur(field);
+    await waitFor(() => expect(pixabayCalls()).toHaveLength(1));
+    expect(`${pixabayCalls()[0][0]}`).toContain("q=cat");
+    expect(await screen.findByText("No matches found")).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Search" })).toHaveProperty("disabled", false);
+    // Leaving the field again, with the same key, searches no more.
+    fireEvent.focus(field);
+    fireEvent.blur(field);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(pixabayCalls()).toHaveLength(1);
   });
 });
