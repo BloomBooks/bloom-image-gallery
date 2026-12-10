@@ -69,6 +69,10 @@ const kNeedsLogin: ISearchResult = {
   gatewayRefusal: "needsLogin",
 };
 
+// An image as a source returns it.
+const image = (n: number) =>
+  ({ thumbnailUrl: `https://example.com/${n}.jpg`, size: 0, type: "?" }) as IImage;
+
 const kBlocked: ISearchResult = {
   images: [],
   error: "Failed to fetch images from Pixabay: 403",
@@ -223,8 +227,6 @@ describe("ImageSearch when the gateway refuses a search", () => {
   });
 
   it("asks again for the refused page, keeping the images already shown, after a login", async () => {
-    const image = (n: number) =>
-      ({ thumbnailUrl: `https://example.com/${n}.jpg`, size: 0, type: "?" }) as IImage;
     const { provider, search } = fakeSource(
       { images: [image(1)], totalImages: 2 },
       kNeedsLogin,
@@ -242,6 +244,21 @@ describe("ImageSearch when the gateway refuses a search", () => {
     await waitFor(() => expect(search).toHaveBeenCalledTimes(3));
     expect(search.mock.calls[2]).toEqual(["red bus", 1, "en"]);
     await waitFor(() => expect(screen.queryByText(kLoginMessage)).toBeNull());
+  });
+
+  it("clears the selected image when a later page needs signing in, so that More shows again", async () => {
+    const { provider } = fakeSource({ images: [image(1)], totalImages: 2 }, kNeedsLogin);
+    const handleSelection = vi.fn();
+    renderSearch({ provider, handleSelection });
+    searchFor("red bus");
+    await screen.findByText("2 images");
+    // jsdom lays out no tiles to click, so this checks that the selection is cleared rather than
+    // selecting an image first.
+    handleSelection.mockClear();
+    scrollToBottom();
+    await screen.findByText(kLoginMessage);
+    expect(handleSelection).toHaveBeenCalledTimes(1);
+    expect(handleSelection).toHaveBeenCalledWith(undefined);
   });
 
   it("does not search again when a busy source's retry, sent after a login, is refused", async () => {

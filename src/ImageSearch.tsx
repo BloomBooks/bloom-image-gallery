@@ -199,6 +199,11 @@ export const ImageSearch: React.FunctionComponent<{
 
   // Until the user signs in (or saves a key of their own), a search would only be refused again.
   const needsSignIn = searchResult?.gatewayRefusal === "needsLogin";
+  // A selected image's details take the place of the source's "More", where the user can save a
+  // key of their own instead of signing in, so signing in being needed clears the selection.
+  useEffect(() => {
+    if (needsSignIn) props.handleSelection(undefined);
+  }, [needsSignIn]);
 
   function loadNextPage(): void {
     if (searchResult && !isLoading) {
