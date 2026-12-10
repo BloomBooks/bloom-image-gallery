@@ -115,15 +115,6 @@ export class Pixabay implements ISearchProvider {
     return () => this.ownKeyListeners.delete(listener);
   }
 
-  // Saves the key the user entered (an empty one means none), tells the host, and tells the
-  // listeners if it differs from the saved one. The field saves each time it loses focus, so
-  // most saves change nothing.
-  private saveOwnKey(key: string, save: (key: string) => void): void {
-    const changed = key !== (ownPixabayKey() ?? "");
-    save(key);
-    this.onKeyChange?.(key);
-    if (changed) this.ownKeyListeners.forEach((listener) => listener());
-  }
 
   public async search(
     searchTerm: string,
@@ -200,6 +191,16 @@ export class Pixabay implements ISearchProvider {
     const [keyInTextField, setKeyInTextField] = useState(
       ownPixabayKey() ?? ""
     );
+    // Saves the key the user entered (an empty one means none), tells the host, and tells the
+    // listeners if it differs from the saved one. The field saves each time it loses focus, so
+    // most saves change nothing.
+    const saveKey = (key: string) => {
+      const changed = key !== (ownPixabayKey() ?? "");
+      setKeyInTextField(key);
+      setApiKey(key);
+      this.onKeyChange?.(key);
+      if (changed) this.ownKeyListeners.forEach((listener) => listener());
+    };
 
     return (
       <>
@@ -253,9 +254,7 @@ export class Pixabay implements ISearchProvider {
               value={keyInTextField}
               onChange={(e) => setKeyInTextField(e.target.value)}
               onBlur={() => {
-                const trimmedKey = keyInTextField.trim();
-                setKeyInTextField(trimmedKey);
-                this.saveOwnKey(trimmedKey, setApiKey);
+                saveKey(keyInTextField.trim());
               }}
               fullWidth
               InputProps={{
@@ -266,9 +265,7 @@ export class Pixabay implements ISearchProvider {
                       title={l10n("EditTab.PasteButton", "Paste")}
                       edge="end"
                       onClick={async () => {
-                        const text = (await navigator.clipboard.readText()).trim();
-                        setKeyInTextField(text);
-                        this.saveOwnKey(text, setApiKey);
+                        saveKey((await navigator.clipboard.readText()).trim());
                       }}
                     >
                       <ContentPasteIcon />

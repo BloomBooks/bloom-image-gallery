@@ -106,17 +106,15 @@ export const ImageSearch: React.FunctionComponent<{
     }
   }
 
-  // The host's login now, and the one that the latest request was sent under. A busy
-  // source is asked again after a countdown, by which time the login may have changed.
-  const login = React.useRef(props.bloomLogin);
-  login.current = props.bloomLogin;
-  const loginOfRequest = React.useRef<string>();
-  // Counts the times the user saved a different key of their own for this source, and the
-  // count when the latest request was sent: a refused search runs again with the new key.
+  // Counts the times the user saved a different key of their own for this source.
   const [ownKeyChanges, setOwnKeyChanges] = React.useState(0);
-  const ownKeyChangesNow = React.useRef(0);
-  ownKeyChangesNow.current = ownKeyChanges;
-  const ownKeyChangesOfRequest = React.useRef(0);
+  // What a request is sent with, now and when the latest request was sent: the host's login and
+  // the count of the user's own keys. A busy source is asked again after a countdown, by which
+  // time either may have changed.
+  type Credentials = { login?: string; ownKeyChanges: number };
+  const credentials = React.useRef<Credentials>({ ownKeyChanges: 0 });
+  credentials.current = { login: props.bloomLogin, ownKeyChanges };
+  const credentialsOfRequest = React.useRef<Credentials>({ ownKeyChanges: 0 });
   useEffect(
     () => props.provider.onOwnKeyChange?.(() => setOwnKeyChanges((n) => n + 1)),
     [props.provider]
@@ -135,8 +133,7 @@ export const ImageSearch: React.FunctionComponent<{
     return new Promise((resolve, reject) => {
       searchWithOneRetryWhenBusy(
         () => {
-          loginOfRequest.current = login.current;
-          ownKeyChangesOfRequest.current = ownKeyChangesNow.current;
+          credentialsOfRequest.current = credentials.current;
           return props.provider.search(term, pageZeroIndexed, language);
         },
         (seconds) =>
@@ -191,9 +188,9 @@ export const ImageSearch: React.FunctionComponent<{
   // may come before or after the refusal arrives, so this compares the login and key now with
   // the ones the refused request was sent with.
   useEffect(() => {
-    const loginChanged =
-      !!props.bloomLogin && props.bloomLogin !== loginOfRequest.current;
-    const ownKeyChanged = ownKeyChanges !== ownKeyChangesOfRequest.current;
+    const sentWith = credentialsOfRequest.current;
+    const loginChanged = !!props.bloomLogin && props.bloomLogin !== sentWith.login;
+    const ownKeyChanged = ownKeyChanges !== sentWith.ownKeyChanges;
     if (!searchResult?.gatewayRefusal || isLoading || !(loginChanged || ownKeyChanged))
       return;
     if (searchResult.images.length > 0) loadNextPage();
