@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe("discoverSources", () => {
-  it("opens on Openverse once the local collections are listed", async () => {
+  it("opens on Pixabay once the local collections are listed, and does not offer Openverse", async () => {
     const answerCollectionsList = holdCollectionsList();
     const { opened, added, finished } = startDiscovery({
       userHasChosen: () => false,
@@ -44,12 +44,24 @@ describe("discoverSources", () => {
     answerCollectionsList(["Art Of Reading"]);
     await finished;
 
-    expect(added.map((p) => p.id)).toEqual([
-      "openverse",
-      "pixabay",
-      "art-of-reading",
-    ]);
-    expect(opened.map((p) => p.id)).toEqual(["openverse"]);
+    expect(added.map((p) => p.id)).toEqual(["pixabay", "art-of-reading"]);
+    expect(opened.map((p) => p.id)).toEqual(["pixabay"]);
+  });
+
+  // A host that remembers the source the user last added a picture from may name Openverse,
+  // which the gallery no longer offers.
+  it("opens on Pixabay when the host names Openverse", async () => {
+    const answerCollectionsList = holdCollectionsList();
+    const { opened, added, finished } = startDiscovery({
+      initialProviderId: "openverse",
+      userHasChosen: () => false,
+    });
+
+    answerCollectionsList(["Art Of Reading"]);
+    await finished;
+
+    expect(added.map((p) => p.id)).not.toContain("openverse");
+    expect(opened.map((p) => p.id)).toEqual(["pixabay"]);
   });
 
   it("opens on the local collection that the host names", async () => {
