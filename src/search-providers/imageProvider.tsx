@@ -3,6 +3,7 @@ import axios from "axios";
 import React, { PropsWithChildren } from "react";
 import { L10nFunc, useL10n } from "../localization";
 import { BloomMediaMetadata } from "../../common/bloomMediaMetadata";
+import type { GatewayRefusal } from "./bloomGateway";
 
 export interface ISearchProvider {
   local?: boolean;
@@ -19,6 +20,10 @@ export interface ISearchProvider {
   ): Promise<ISearchResult>;
   checkReadiness?(): Promise<ISearchProvider>;
   aboutComponent?(): JSX.Element;
+  // For a source that can use a key of the user's own: calls the listener whenever the user
+  // saves a key that differs from the one before, so that a search refused for want of a login
+  // can run again with the new key. Returns a function that stops the calls.
+  onOwnKeyChange?(listener: () => void): () => void;
 }
 
 export interface ISearchResult {
@@ -30,6 +35,10 @@ export interface ISearchResult {
   offline?: boolean;
   // Set when the source is busy and asked us to wait this many seconds before asking again.
   retryAfterSeconds?: number;
+  // Set when Bloom's gateway refused the search: the user is not logged in to Bloom Library, or
+  // their account may not use Bloom's keys. The gallery says why, and asks again when the host
+  // says the login has changed or the user saves a key of their own.
+  gatewayRefusal?: GatewayRefusal;
 }
 
 // The longest the gallery waits for a busy source before asking again. A source may ask for
@@ -85,6 +94,8 @@ export function searchFailureMessage(
   source: Pick<ISearchProvider, "label" | "local">,
   l10n: L10nFunc
 ): string | undefined {
+  // GatewayRefusalAlert shows these, with a Sign In button when signing in would help.
+  if (result?.gatewayRefusal) return undefined;
   if (failedForBeingOffline(result, source))
     return l10n("ImageLibrary.CannotReachSource", "Could not reach {0}. Check that this computer is connected to the internet.", source.label);
   if (result?.retryAfterSeconds !== undefined)

@@ -26,8 +26,9 @@ import { useLocalStorageString } from "./useLocalStorageString";
 import { interpolateJsx, useL10n } from "../localization";
 import {
   gatewayBusyRetryAfterSeconds,
+  gatewayRefusal,
   gatewayRequestUrl,
-  kDefaultGatewayBaseUrl,
+  gatewayUnreachable,
 } from "./bloomGateway";
 
 // We download largeImageURL, which Pixabay's API docs (https://pixabay.com/api/docs/)
@@ -90,23 +91,30 @@ export class Pixabay implements ISearchProvider {
   private totalHits: number = 0;
   private readonly onKeyChange?: (key: string) => void;
   private readonly gatewayBaseUrl: string;
+  private readonly ownKeyListeners = new Set<() => void>();
 
-  constructor(options?: {
+  constructor(options: {
     initialKey?: string;
     onKeyChange?: (key: string) => void;
-    gatewayBaseUrl?: string;
+    gatewayBaseUrl: string;
   }) {
-    this.onKeyChange = options?.onKeyChange;
-    this.gatewayBaseUrl = options?.gatewayBaseUrl ?? kDefaultGatewayBaseUrl;
+    this.onKeyChange = options.onKeyChange;
+    this.gatewayBaseUrl = options.gatewayBaseUrl;
     // Seed localStorage from the host-provided key only if it was never set (null).
     // If the user explicitly cleared it (empty string), respect that choice.
-    if (options?.initialKey && localStorage.getItem(kKeyStorageName) === null) {
+    if (options.initialKey &&localStorage.getItem(kKeyStorageName) === null) {
       localStorage.setItem(kKeyStorageName, options.initialKey);
     }
   }
 
   // Pixabay needs no key of the user's own: without one, searches go through Bloom's gateway.
   public readonly isReady = true;
+
+  public onOwnKeyChange(listener: () => void): () => void {
+    this.ownKeyListeners.add(listener);
+    return () => this.ownKeyListeners.delete(listener);
+  }
+
 
   public async search(
     searchTerm: string,
@@ -118,6 +126,8 @@ export class Pixabay implements ISearchProvider {
       return { images: [] };
     }
 
+    // Only an answer that came through the gateway can carry its refusals, waits and codes.
+    const viaGateway = !ownPixabayKey();
     try {
       const response = await axios.get<PixabayResponse>(
         pixabayRequestUrl(
@@ -164,9 +174,13 @@ export class Pixabay implements ISearchProvider {
     } catch (error) {
       // Not the error object itself: its request URL can hold the user's own key.
       console.error(`Pixabay search failed: ${error}`);
+      const failed = failedSearch("Pixabay", error);
+      if (!viaGateway) return failed;
       return {
-        ...failedSearch("Pixabay", error),
+        ...failed,
+        offline: failed.offline || gatewayUnreachable(error),
         retryAfterSeconds: gatewayBusyRetryAfterSeconds(error),
+        gatewayRefusal: gatewayRefusal(error),
       };
     }
   }
@@ -177,6 +191,16 @@ export class Pixabay implements ISearchProvider {
     const [keyInTextField, setKeyInTextField] = useState(
       ownPixabayKey() ?? ""
     );
+    // Saves the key the user entered (an empty one means none), tells the host, and tells the
+    // listeners if it differs from the saved one. The field saves each time it loses focus, so
+    // most saves change nothing.
+    const saveKey = (key: string) => {
+      const changed = key !== (ownPixabayKey() ?? "");
+      setKeyInTextField(key);
+      setApiKey(key);
+      this.onKeyChange?.(key);
+      if (changed) this.ownKeyListeners.forEach((listener) => listener());
+    };
 
     return (
       <>
@@ -230,10 +254,7 @@ export class Pixabay implements ISearchProvider {
               value={keyInTextField}
               onChange={(e) => setKeyInTextField(e.target.value)}
               onBlur={() => {
-                const trimmedKey = keyInTextField.trim();
-                setApiKey(trimmedKey);
-                setKeyInTextField(trimmedKey);
-                this.onKeyChange?.(trimmedKey);
+                saveKey(keyInTextField.trim());
               }}
               fullWidth
               InputProps={{
@@ -244,10 +265,7 @@ export class Pixabay implements ISearchProvider {
                       title={l10n("EditTab.PasteButton", "Paste")}
                       edge="end"
                       onClick={async () => {
-                        const text = (await navigator.clipboard.readText()).trim();
-                        setKeyInTextField(text);
-                        setApiKey(text);
-                        this.onKeyChange?.(text);
+                        saveKey((await navigator.clipboard.readText()).trim());
                       }}
                     >
                       <ContentPasteIcon />

@@ -4,7 +4,6 @@ import {
   PixabayImage,
   pixabayRequestUrl,
 } from "../search-providers/PixabayProvider";
-import { kDefaultGatewayBaseUrl } from "../search-providers/bloomGateway";
 import axios from "axios";
 import { IImage } from "../search-providers/imageProvider";
 
@@ -18,9 +17,7 @@ import { IImage } from "../search-providers/imageProvider";
 // !!!!!!!!!!!!!!!!!!!!
 export class PixabayMetadataProvider implements MetadataProvider {
   // gatewayBaseUrl is the host's gateway, the same one the Pixabay search provider uses.
-  constructor(
-    private readonly gatewayBaseUrl: string = kDefaultGatewayBaseUrl
-  ) {}
+  constructor(private readonly gatewayBaseUrl: string) {}
 
   public canHandleDownload(url: string): boolean {
     return url.includes("pixabay.com");
