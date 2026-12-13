@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 
 // For component tests: jsdom has neither IntersectionObserver nor ResizeObserver, which the
 // results grid uses for paging and layout. Undo with vi.unstubAllGlobals().

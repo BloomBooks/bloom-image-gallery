@@ -2,8 +2,9 @@
   "compilerOptions": {
     "target": "ESNext",
     "module": "ESNext",
-    "moduleResolution": "Node",
+    "moduleResolution": "Bundler",
     "outDir": "../serverOutput",
+    "rootDir": "..",
     "strict": true,
     "esModuleInterop": true,
     "inlineSourceMap": true,

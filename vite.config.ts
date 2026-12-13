@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig, type PluginOption } from "vite";
+import { defineConfig, type PluginOption, lazyPlugins } from "vite-plus";
 import { spawn, type ChildProcess } from "child_process";
 import { createConnection } from "net";
 import { port } from "./common/locations";
@@ -63,9 +63,165 @@ function localApiServer(): PluginOption {
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  fmt: {},
+  lint: {
+    "plugins": [
+      "oxc",
+      "typescript",
+      "unicorn",
+      "react"
+    ],
+    "categories": {
+      "correctness": "warn"
+    },
+    "env": {
+      "builtin": true
+    },
+    "settings": {
+      "react": {
+        "runtime": "automatic",
+        "jsxImportSource": "@emotion/react"
+      }
+    },
+    "ignorePatterns": [
+      "dist/**",
+      "serverOutput/**"
+    ],
+    "rules": {
+      "no-array-constructor": "error",
+      "no-unused-expressions": "error",
+      "no-unused-vars": "error",
+      "react/display-name": "error",
+      "react/jsx-key": "error",
+      "react/jsx-no-comment-textnodes": "error",
+      "react/jsx-no-duplicate-props": "error",
+      "react/jsx-no-target-blank": "error",
+      "react/jsx-no-undef": "error",
+      "react/no-children-prop": "error",
+      "react/no-danger-with-children": "error",
+      "react/no-direct-mutation-state": "error",
+      "react/no-find-dom-node": "error",
+      "react/no-is-mounted": "error",
+      "react/no-render-return-value": "error",
+      "react/no-string-refs": "error",
+      "react/no-unescaped-entities": "error",
+      "react/no-unknown-property": "error",
+      "react/no-unsafe": "off",
+      "react/react-in-jsx-scope": "error",
+      "react/require-render-return": "error",
+      "typescript/ban-ts-comment": "error",
+      "typescript/no-duplicate-enum-values": "error",
+      "typescript/no-empty-object-type": "error",
+      "typescript/no-explicit-any": "error",
+      "typescript/no-extra-non-null-assertion": "error",
+      "typescript/no-misused-new": "error",
+      "typescript/no-namespace": "error",
+      "typescript/no-non-null-asserted-optional-chain": "error",
+      "typescript/no-require-imports": "error",
+      "typescript/no-this-alias": "error",
+      "typescript/no-unnecessary-type-constraint": "error",
+      "typescript/no-unsafe-declaration-merging": "error",
+      "typescript/no-unsafe-function-type": "error",
+      "typescript/no-wrapper-object-types": "error",
+      "typescript/prefer-as-const": "error",
+      "typescript/prefer-namespace-keyword": "error",
+      "typescript/triple-slash-reference": "error",
+      "vite-plus/prefer-vite-plus-imports": "error"
+    },
+    "overrides": [
+      {
+        "files": [
+          "**/*.{js,mjs,cjs,ts,jsx,tsx}"
+        ],
+        "rules": {
+          "prefer-const": "warn",
+          "react/no-unescaped-entities": "warn"
+        },
+        "env": {
+          "browser": true
+        }
+      },
+      {
+        "files": [
+          "**/*.ts",
+          "**/*.tsx",
+          "**/*.mts",
+          "**/*.cts"
+        ],
+        "rules": {
+          "constructor-super": "off",
+          "getter-return": "off",
+          "no-class-assign": "off",
+          "no-const-assign": "off",
+          "no-dupe-class-members": "off",
+          "no-dupe-keys": "off",
+          "no-func-assign": "off",
+          "no-import-assign": "off",
+          "no-new-native-nonconstructor": "off",
+          "no-obj-calls": "off",
+          "no-redeclare": "off",
+          "no-setter-return": "off",
+          "no-this-before-super": "off",
+          "no-undef": "off",
+          "no-unreachable": "off",
+          "no-unsafe-negation": "off",
+          "no-var": "error",
+          "no-with": "off",
+          "prefer-const": "error",
+          "prefer-rest-params": "error",
+          "prefer-spread": "error"
+        }
+      },
+      {
+        "files": [
+          "**/*.{ts,tsx}"
+        ],
+        "rules": {
+          "prefer-const": "warn",
+          "react/no-unknown-property": [
+            "warn",
+            {
+              "ignore": [
+                "css"
+              ]
+            }
+          ],
+          "react/jsx-no-literals": [
+            "warn",
+            {
+              "allowedStrings": [
+                "x",
+                ":"
+              ]
+            }
+          ],
+          "no-unused-vars": "warn",
+          "typescript/no-explicit-any": "warn",
+          "typescript/no-empty-object-type": "warn"
+        }
+      }
+    ],
+    "options": {
+      "typeAware": true,
+      "typeCheck": false
+    },
+    "jsPlugins": [
+      {
+        "name": "vite-plus",
+        "specifier": "vite-plus/oxlint-plugin"
+      }
+    ]
+  },
+  test: {
+    // Vitest v4 compatibility: preserve mock call history.
+    // Remove after tests no longer rely on calls from setup or earlier tests.
+    // https://viteplus.dev/guide/vitest-v5#remove-unneeded-compatibility-settings
+    // https://vitest.dev/guide/migration/#clearmocks-is-enabled-by-default
+    clearMocks: false
+  },
   // Route JSX through Emotion's runtime so the `css` prop works everywhere
   // without per-file pragmas.
-  plugins: [react({ jsxImportSource: "@emotion/react" }), localApiServer()],
+  plugins: lazyPlugins(() => [react({ jsxImportSource: "@emotion/react" }), localApiServer()]),
   server: {
     open: true,
   },
