@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "vite-plus/test";
 import { ALL_GALLERY_STRINGS } from "./localization";
 
 // Each localized string's English is written twice: at the l10n() call and in
