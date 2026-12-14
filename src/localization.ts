@@ -44,7 +44,13 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
 
   // Image library strings
   "ImageLibrary.AboutArtOfReading": "About Art of Reading",
-  "ImageLibrary.AboutOpenVerse": "About Openverse",
+  // These belong to the Openverse provider, which the gallery does not offer, and
+  // Bloom's XLF no longer carries them. If Openverse is reinstated, these entries and
+  // Bloom's trans-units for them come back together.
+  // "ImageLibrary.AboutOpenVerse": "About Openverse",
+  // "ImageLibrary.MoreInfo": "More info",
+  // "ImageLibrary.OpenVerseDescription":
+  //   "Openverse searches multiple public repositories for CC-licensed and public domain works.",
   "ImageLibrary.AboutPixabay": "About Pixabay",
   "ImageLibrary.ArtOfReadingDescription":
     "International Illustrations: Art of Reading 3.0 is a collection of over 11,000 images. The collection is designed for use in the preparation of a wide variety of literacy and educational materials, such as shellbooks, primers, news-sheets, posters, and other culturally appropriate materials. These images are black and white line drawings collected from SIL and national artists from around the world.",
@@ -61,12 +67,9 @@ export const ALL_GALLERY_STRINGS: Record<string, string> = {
     "Download and install the Art of Reading Installer",
   "ImageLibrary.ImageCount": "{0} images",
   "ImageLibrary.More": "More",
-  "ImageLibrary.MoreInfo": "More info",
   "ImageLibrary.NoMatchesFound": "No matches found",
   "ImageLibrary.OnlineSources": "Online Sources",
   "ImageLibrary.OpenFile": "Open File...",
-  "ImageLibrary.OpenVerseDescription":
-    "Openverse searches multiple public repositories for CC-licensed and public domain works.",
   "ImageLibrary.PasteApiKeyFromClipboard": "Paste API key from clipboard",
   "Copyright.IllustratorOrPhotographer": "Illustrator/Photographer",
   "ImageLibrary.PixabayOwnApiKeyInstructions":

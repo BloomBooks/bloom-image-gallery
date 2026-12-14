@@ -127,8 +127,7 @@ export class WikipediaProvider implements ISearchProvider {
     return (
       <>
         <ProviderSummary title="About Wikimedia Commons">
-          Wikimedia Commons is a collection of media that is free to use. The
-          Openverse search also includes results from Wikimedia Commons.
+          Wikimedia Commons is a collection of media that is free to use.
         </ProviderSummary>
         <StandardDisclaimer />
       </>
