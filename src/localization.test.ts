@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { ALL_GALLERY_STRINGS } from "./localization";
+import * as packageEntry from "./index";
+import ts from "typescript";
 
 // Each localized string's English is written twice: at the l10n() call and in
 // ALL_GALLERY_STRINGS, which is what the host is asked to translate.
@@ -40,8 +42,46 @@ function findUses(): { uses: Use[]; unreadable: string[] } {
   return { uses, unreadable };
 }
 
+// Joins a relative import specifier onto the folder of the file that imports it,
+// giving a key of `sources` such as "./search-providers/PixabayProvider.tsx".
+function resolveImport(fromFile: string, specifier: string): string | undefined {
+  const parts = fromFile.split("/").slice(0, -1);
+  for (const part of specifier.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== ".") parts.push(part);
+  }
+  const base = parts.join("/");
+  return [base, `${base}.ts`, `${base}.tsx`].find(
+    (candidate) => candidate in sources
+  );
+}
+
+// The source files that `entry` imports, directly or through other files.
+function filesReachableFrom(entry: string): Set<string> {
+  const reached = new Set<string>();
+  const pending = [entry];
+  while (pending.length) {
+    const file = pending.pop()!;
+    if (reached.has(file)) continue;
+    reached.add(file);
+    // TypeScript's own scan, so that an import that is commented out does not count.
+    const { importedFiles } = ts.preProcessFile(sources[file], true, true);
+    for (const { fileName } of importedFiles) {
+      const target = fileName.startsWith(".")
+        ? resolveImport(file, fileName)
+        : undefined;
+      if (target) pending.push(target);
+    }
+  }
+  return reached;
+}
+
 describe("ALL_GALLERY_STRINGS", () => {
   const { uses, unreadable } = findUses();
+  const reachable = filesReachableFrom("./index.ts");
+  // The table must match the code that the gallery runs, so a file that nothing imports
+  // (such as the Openverse provider) neither needs its IDs there nor keeps an ID there.
+  const shipped = uses.filter((u) => reachable.has(u.file));
 
   it("finds the gallery's l10n calls", () => {
     // Guards against the scan silently matching nothing.
@@ -50,14 +90,14 @@ describe("ALL_GALLERY_STRINGS", () => {
   });
 
   it("has every ID the code uses", () => {
-    const missing = uses
+    const missing = shipped
       .filter((u) => !(u.id in ALL_GALLERY_STRINGS))
       .map((u) => `${u.file}: ${u.id}`);
     expect(missing).toEqual([]);
   });
 
   it("has the same English as the code", () => {
-    const different = uses
+    const different = shipped
       .filter(
         (u) =>
           u.id in ALL_GALLERY_STRINGS && ALL_GALLERY_STRINGS[u.id] !== u.english
@@ -69,8 +109,17 @@ describe("ALL_GALLERY_STRINGS", () => {
     expect(different).toEqual([]);
   });
 
+  it("is exported from the package entry, where BloomDesktop imports it", () => {
+    expect(packageEntry.ALL_GALLERY_STRINGS).toBe(ALL_GALLERY_STRINGS);
+  });
+
+  it("finds the files that the package entry imports", () => {
+    expect(reachable.has("./App.tsx")).toBe(true);
+    expect(reachable.has("./search-providers/PixabayProvider.tsx")).toBe(true);
+  });
+
   it("has no IDs the code does not use", () => {
-    const used = new Set(uses.map((u) => u.id));
+    const used = new Set(shipped.map((u) => u.id));
     const unused = Object.keys(ALL_GALLERY_STRINGS).filter(
       (id) => !used.has(id)
     );
