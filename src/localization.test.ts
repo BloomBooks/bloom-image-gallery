@@ -40,8 +40,42 @@ function findUses(): { uses: Use[]; unreadable: string[] } {
   return { uses, unreadable };
 }
 
+// Joins a relative import specifier onto the folder of the file that imports it,
+// giving a key of `sources` such as "./search-providers/PixabayProvider.tsx".
+function resolveImport(fromFile: string, specifier: string): string | undefined {
+  const parts = fromFile.split("/").slice(0, -1);
+  for (const part of specifier.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== ".") parts.push(part);
+  }
+  const base = parts.join("/");
+  return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find(
+    (candidate) => candidate in sources
+  );
+}
+
+// The source files that `entry` imports, directly or through other files.
+function filesReachableFrom(entry: string): Set<string> {
+  const reached = new Set<string>();
+  const pending = [entry];
+  while (pending.length) {
+    const file = pending.pop()!;
+    if (reached.has(file)) continue;
+    reached.add(file);
+    const imports = sources[file].matchAll(
+      /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g
+    );
+    for (const m of imports) {
+      const target = resolveImport(file, m[1]);
+      if (target) pending.push(target);
+    }
+  }
+  return reached;
+}
+
 describe("ALL_GALLERY_STRINGS", () => {
   const { uses, unreadable } = findUses();
+  const reachable = filesReachableFrom("./index.ts");
 
   it("finds the gallery's l10n calls", () => {
     // Guards against the scan silently matching nothing.
@@ -69,8 +103,18 @@ describe("ALL_GALLERY_STRINGS", () => {
     expect(different).toEqual([]);
   });
 
-  it("has no IDs the code does not use", () => {
-    const used = new Set(uses.map((u) => u.id));
+  it("finds the files that the package entry imports", () => {
+    expect(reachable.has("./App.tsx")).toBe(true);
+    expect(reachable.has("./search-providers/PixabayProvider.tsx")).toBe(true);
+  });
+
+  it("has no IDs that only unreachable code uses", () => {
+    // Bloom asks for every ID in the table, and shows a "Missing l10n" toast for each
+    // one it no longer carries. So a call in a file that nothing imports does not
+    // count as a use.
+    const used = new Set(
+      uses.filter((u) => reachable.has(u.file)).map((u) => u.id)
+    );
     const unused = Object.keys(ALL_GALLERY_STRINGS).filter(
       (id) => !used.has(id)
     );
