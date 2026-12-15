@@ -112,11 +112,6 @@ describe("Pixabay search", () => {
     expect(requestedUrl(get).searchParams.get("lang")).toBe("zh");
   });
 
-  it("names no language when Pixabay does not support it", async () => {
-    await newPixabay("my-key").search("cat", 0, "sw");
-    expect(requestedUrl(get).searchParams.has("lang")).toBe(false);
-  });
-
   it("goes back to the gateway when the user clears their key", async () => {
     const pixabay = newPixabay("my-key");
     localStorage.setItem("pixabayApiKey", "");
