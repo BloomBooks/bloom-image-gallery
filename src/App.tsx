@@ -43,8 +43,13 @@ export interface IImageGalleryProps {
    *  "/local-collections/..."). When provided the gallery enumerates all installed
    *  collections under that URL and creates one provider entry per collection. */
   localCollectionsBaseUrl?: string;
-  /** BCP 47 language tag for search queries (e.g. "en", "fr"). Defaults to "en". */
+  /** BCP 47 tag (e.g. "en", "fr") of the language to search in, for sources that have a search
+   *  language menu: the one the menu starts on. Defaults to "en". */
   lang?: string;
+  /** BCP 47 tag of the host's UI language. Sources that have no search language menu, such as
+   *  Pixabay, search in it, because there the user could neither see nor change a language
+   *  chosen in another source's menu. Defaults to "en". */
+  uiLang?: string;
   /** Id of the source to select when the gallery opens (e.g. the one the user last accepted an
    *  image from). If that source is not installed, or cannot be used yet, the gallery opens on
    *  its usual first source instead. */
@@ -422,7 +427,11 @@ function App(props: IImageGalleryProps) {
                     <ImageSearch
                       key={selectedProvider.id}
                       provider={selectedProvider}
-                      lang={props.lang ?? "en"}
+                      lang={
+                        (selectedProvider.languages
+                          ? props.lang
+                          : props.uiLang) ?? "en"
+                      }
                       handleSelection={setSelectedImage}
                       selectedImageKey={selectedImage?.thumbnailUrl}
                       initialSearchTerm={searchTerm}

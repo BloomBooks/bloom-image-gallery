@@ -43,6 +43,19 @@ const kLargeImageMaxDimension = 1280;
 // How many images Pixabay returns per page. The gateway asks Pixabay for the same number.
 const kPerPage = 20;
 
+// The languages Pixabay can search in, from the `lang` parameter in its API docs.
+const kPixabayLanguages = new Set([
+  "cs", "da", "de", "en", "es", "fr", "id", "it", "hu", "nl", "no", "pl", "pt",
+  "ro", "sk", "fi", "sv", "tr", "vi", "th", "bg", "ru", "el", "ja", "ko", "zh",
+]);
+
+// The `lang` parameter for a search in the language with this BCP 47 tag, or no parameter when
+// Pixabay does not support the language; Pixabay then searches in English.
+function languageParam(languageTag: string): Record<string, string> {
+  const lang = languageTag.split(/[-_]/)[0].toLowerCase();
+  return kPixabayLanguages.has(lang) ? { lang } : {};
+}
+
 // The URL for a Pixabay API request. With the user's own key we call Pixabay directly; without
 // one we go through Bloom's gateway, which adds the key, safe search and page size, and passes
 // back Pixabay's JSON unchanged.
@@ -131,7 +144,11 @@ export class Pixabay implements ISearchProvider {
     try {
       const response = await axios.get<PixabayResponse>(
         pixabayRequestUrl(
-          { q: searchTerm, page: `${pageZeroIndexed + 1}` },
+          {
+            q: searchTerm,
+            page: `${pageZeroIndexed + 1}`,
+            ...languageParam(language),
+          },
           this.gatewayBaseUrl
         )
       );

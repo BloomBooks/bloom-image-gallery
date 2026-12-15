@@ -99,6 +99,24 @@ describe("Pixabay search", () => {
     expect(url.searchParams.get("safesearch")).toBe("true");
   });
 
+  it.each([
+    ["through the gateway", undefined],
+    ["with the user's own key", "my-key"],
+  ])("searches in the given language %s", async (_route, key) => {
+    await newPixabay(key).search("pied", 0, "fr");
+    expect(requestedUrl(get).searchParams.get("lang")).toBe("fr");
+  });
+
+  it("uses only the language part of a tag that has a region", async () => {
+    await newPixabay().search("cat", 0, "zh-CN");
+    expect(requestedUrl(get).searchParams.get("lang")).toBe("zh");
+  });
+
+  it("names no language when Pixabay does not support it", async () => {
+    await newPixabay("my-key").search("cat", 0, "sw");
+    expect(requestedUrl(get).searchParams.has("lang")).toBe(false);
+  });
+
   it("goes back to the gateway when the user clears their key", async () => {
     const pixabay = newPixabay("my-key");
     localStorage.setItem("pixabayApiKey", "");

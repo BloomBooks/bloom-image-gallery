@@ -108,3 +108,54 @@ describe("App and the Bloom Library login", () => {
     expect(pixabayCalls()).toHaveLength(1);
   });
 });
+
+describe("App and the search language", () => {
+  let get: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    stubObservers();
+    localStorage.clear();
+    get = vi.spyOn(axios, "get").mockImplementation(async (url) => {
+      if (url.endsWith("/local-collections/collections")) {
+        return {
+          data: { collections: ["Art Of Reading"], languages: ["en", "fr"] },
+        };
+      }
+      if (url.includes("/gateway/pixabay")) {
+        return { data: { totalHits: 0, hits: [] } };
+      }
+      return { data: [] };
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  // The language of the one search sent to a URL containing this.
+  const languageSearched = async (urlPart: string) => {
+    const searches = () =>
+      get.mock.calls
+        .map((call) => `${call[0]}`)
+        .filter((url) => url.includes(urlPart));
+    await waitFor(() => expect(searches()).toHaveLength(1));
+    return new URL(searches()[0]).searchParams.get("lang");
+  };
+
+  it("searches Pixabay in the UI language, and a source with a language menu in the menu's language", async () => {
+    await searchPixabay({
+      lang: "en",
+      uiLang: "fr",
+      localCollectionsBaseUrl: "http://localhost:8089/bloom/api/imageGallery",
+    });
+    expect(await languageSearched("/gateway/pixabay")).toBe("fr");
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Art Of Reading" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Search" }));
+    expect(await languageSearched("/local-collections/search")).toBe("en");
+  });
+});
