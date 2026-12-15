@@ -34,19 +34,32 @@ async function searchPixabay(props: Partial<IImageGalleryProps> = {}) {
   };
 }
 
+// The URLs containing this that the gallery asked axios for, in order.
+function requestsTo(get: ReturnType<typeof vi.spyOn>, urlPart: string) {
+  return get.mock.calls
+    .map((call) => `${call[0]}`)
+    .filter((url) => url.includes(urlPart));
+}
+
+beforeEach(() => {
+  stubObservers();
+  localStorage.clear();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
 describe("App and the Bloom Library login", () => {
   let get: ReturnType<typeof vi.spyOn>;
   // Whether the host's server has a login to add to the requests it passes on.
   let hostIsLoggedIn: boolean;
   // The URLs of the Pixabay searches the gallery sent, in order.
-  const searches = () =>
-    get.mock.calls
-      .map((call) => `${call[0]}`)
-      .filter((url) => url.includes("/gateway/pixabay"));
+  const searches = () => requestsTo(get, "/gateway/pixabay");
 
   beforeEach(() => {
-    stubObservers();
-    localStorage.clear();
     hostIsLoggedIn = false;
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
@@ -62,12 +75,6 @@ describe("App and the Bloom Library login", () => {
       // No local collections.
       throw new Error("not found");
     });
-  });
-
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
   });
 
   it("searches through the gateway the host names", async () => {
@@ -113,8 +120,6 @@ describe("App and the search language", () => {
   let get: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    stubObservers();
-    localStorage.clear();
     get = vi.spyOn(axios, "get").mockImplementation(async (url) => {
       if (url.endsWith("/local-collections/collections")) {
         return {
@@ -128,20 +133,10 @@ describe("App and the search language", () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
   // The language of the one search sent to a URL containing this.
   const languageSearched = async (urlPart: string) => {
-    const searches = () =>
-      get.mock.calls
-        .map((call) => `${call[0]}`)
-        .filter((url) => url.includes(urlPart));
-    await waitFor(() => expect(searches()).toHaveLength(1));
-    return new URL(searches()[0]).searchParams.get("lang");
+    await waitFor(() => expect(requestsTo(get, urlPart)).toHaveLength(1));
+    return new URL(requestsTo(get, urlPart)[0]).searchParams.get("lang");
   };
 
   it("searches Pixabay in the UI language, and a source with a language menu in the menu's language", async () => {
