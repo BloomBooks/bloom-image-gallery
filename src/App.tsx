@@ -43,13 +43,12 @@ export interface IImageGalleryProps {
    *  "/local-collections/..."). When provided the gallery enumerates all installed
    *  collections under that URL and creates one provider entry per collection. */
   localCollectionsBaseUrl?: string;
-  /** BCP 47 tag (e.g. "en", "fr") of the language to search in, for sources that have a search
-   *  language menu: the one the menu starts on. Defaults to "en". */
-  lang?: string;
-  /** BCP 47 tag of the host's UI language. Sources that have no search language menu, such as
-   *  Pixabay, search in it, because there the user could neither see nor change a language
-   *  chosen in another source's menu. Defaults to "en". */
+  /** BCP 47 tag (e.g. "en", "zh-CN") of the host's UI language, which every source searches in
+   *  unless the user chooses another in its language menu. Defaults to "en". */
   uiLang?: string;
+  /** The language the user last chose in a source's language menu (see onLanguageChange), for
+   *  those menus to start on. Without it they start on uiLang. */
+  initialMenuLang?: string;
   /** Id of the source to select when the gallery opens (e.g. the one the user last accepted an
    *  image from). If that source is not installed, or cannot be used yet, the gallery opens on
    *  its usual first source instead. */
@@ -74,7 +73,8 @@ export interface IImageGalleryProps {
    *  refuses a search because the user is not signed in to Bloom. The host starts its login
    *  and, once it succeeds, passes a new bloomLogin. Without it, the gallery shows no button. */
   onBloomLibraryLogin?: () => void;
-  /** Called when the user changes the search language; host should persist the new value. */
+  /** Called when the user chooses a language in a source's language menu; host should persist it,
+   *  and pass it as initialMenuLang next time. */
   onLanguageChange?: (lang: string) => void;
   /** Called once per search (not per page of results) with the term, the provider it went to,
    *  and how many images came back. Lets the host record what people look for and, together
@@ -96,6 +96,8 @@ export interface IImageGalleryProps {
 }
 
 function App(props: IImageGalleryProps) {
+  // Sources know languages by their codes alone, with no region.
+  const uiLang = (props.uiLang || "en").split(/[-_]/)[0];
   const [imageProviders, setImageProviders] = useState<ISearchProvider[]>([]);
 
   const addToImageProviders = (provider: ISearchProvider) => {
@@ -428,9 +430,8 @@ function App(props: IImageGalleryProps) {
                       key={selectedProvider.id}
                       provider={selectedProvider}
                       lang={
-                        (selectedProvider.languages
-                          ? props.lang
-                          : props.uiLang) ?? "en"
+                        (selectedProvider.languages && props.initialMenuLang) ||
+                        uiLang
                       }
                       handleSelection={setSelectedImage}
                       selectedImageKey={selectedImage?.thumbnailUrl}

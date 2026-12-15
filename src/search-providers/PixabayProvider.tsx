@@ -134,10 +134,9 @@ export class Pixabay implements ISearchProvider {
           {
             q: searchTerm,
             page: `${pageZeroIndexed + 1}`,
-            // Pixabay knows languages by their codes alone, with no region. We need not check that
-            // it supports this one: the gateway replaces an unsupported language with English, and
-            // Pixabay itself still returns results.
-            lang: language.split(/[-_]/)[0],
+            // We need not check that Pixabay supports the language: the gateway replaces an
+            // unsupported one with English, and Pixabay itself still returns results.
+            lang: language,
           },
           this.gatewayBaseUrl
         )

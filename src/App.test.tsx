@@ -139,18 +139,35 @@ describe("App and the search language", () => {
     return new URL(requestsTo(get, urlPart)[0]).searchParams.get("lang");
   };
 
-  it("searches Pixabay in the UI language, and a source with a language menu in the menu's language", async () => {
+  // Searches Pixabay, which has no language menu, and then Art Of Reading, which has one, and
+  // returns the language that each was searched in.
+  async function languagesSearched(props: Partial<IImageGalleryProps>) {
     await searchPixabay({
-      lang: "en",
-      uiLang: "fr",
       localCollectionsBaseUrl: "http://localhost:8089/bloom/api/imageGallery",
+      ...props,
     });
-    expect(await languageSearched("/gateway/pixabay")).toBe("fr");
-
+    const withoutMenu = await languageSearched("/gateway/pixabay");
     fireEvent.click(
       await screen.findByRole("button", { name: "Art Of Reading" }),
     );
     fireEvent.click(await screen.findByRole("button", { name: "Search" }));
-    expect(await languageSearched("/local-collections/search")).toBe("en");
+    const withMenu = await languageSearched("/local-collections/search");
+    return { withoutMenu, withMenu };
+  }
+
+  it("uses the language last chosen in a menu only for a source that has one", async () => {
+    expect(
+      await languagesSearched({ uiLang: "fr", initialMenuLang: "en" }),
+    ).toEqual({ withoutMenu: "fr", withMenu: "en" });
   });
+
+  // Bloom passes an empty string when the user has never chosen one.
+  it.each([undefined, ""])(
+    "uses the UI language, without its region, for every source when the menu choice is %j",
+    async (initialMenuLang) => {
+      expect(
+        await languagesSearched({ uiLang: "fr-CA", initialMenuLang }),
+      ).toEqual({ withoutMenu: "fr", withMenu: "fr" });
+    },
+  );
 });

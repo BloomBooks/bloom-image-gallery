@@ -107,11 +107,6 @@ describe("Pixabay search", () => {
     expect(requestedUrl(get).searchParams.get("lang")).toBe("fr");
   });
 
-  it("uses only the language part of a tag that has a region", async () => {
-    await newPixabay().search("cat", 0, "zh-CN");
-    expect(requestedUrl(get).searchParams.get("lang")).toBe("zh");
-  });
-
   it("goes back to the gateway when the user clears their key", async () => {
     const pixabay = newPixabay("my-key");
     localStorage.setItem("pixabayApiKey", "");
