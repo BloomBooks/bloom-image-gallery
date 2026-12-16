@@ -43,8 +43,9 @@ export interface IImageGalleryProps {
    *  "/local-collections/..."). When provided the gallery enumerates all installed
    *  collections under that URL and creates one provider entry per collection. */
   localCollectionsBaseUrl?: string;
-  /** BCP 47 tag (e.g. "en", "zh-CN") of the host's UI language, which every source searches in
-   *  unless the user chooses another in its language menu. Defaults to "en". */
+  /** BCP 47 tag (e.g. "en", "zh-CN") of the host's UI language. Sources that can search in a
+   *  given language search in this one, unless the user chooses another in the source's language
+   *  menu. Defaults to "en". */
   uiLang?: string;
   /** The language the user last chose in a source's language menu (see onLanguageChange), for
    *  those menus to start on. Without it they start on uiLang. */

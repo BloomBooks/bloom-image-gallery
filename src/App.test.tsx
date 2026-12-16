@@ -98,14 +98,13 @@ describe("App and the Bloom Library login", () => {
   it("searches Pixabay directly once a signed-out user saves a key of their own, and only once", async () => {
     await searchPixabay();
     await screen.findByText(/you need to be signed into Bloom/);
-    const pixabayCalls = () =>
-      get.mock.calls.filter((call) => `${call[0]}`.startsWith("https://pixabay.com/api/"));
+    const pixabayCalls = () => requestsTo(get, "https://pixabay.com/api/");
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     const field = screen.getByLabelText("Pixabay API Key");
     fireEvent.change(field, { target: { value: "my-key" } });
     fireEvent.blur(field);
     await waitFor(() => expect(pixabayCalls()).toHaveLength(1));
-    expect(`${pixabayCalls()[0][0]}`).toContain("q=cat");
+    expect(pixabayCalls()[0]).toContain("q=cat");
     expect(await screen.findByText("No matches found")).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Search" })).toHaveProperty("disabled", false);
     // Leaving the field again, with the same key, searches no more.
