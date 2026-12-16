@@ -48,7 +48,8 @@ export interface IImageGalleryProps {
    *  menu. Defaults to "en". */
   uiLang?: string;
   /** The language the user last chose in a source's language menu (see onLanguageChange), for
-   *  those menus to start on. Without it they start on uiLang. */
+   *  those menus to start on. Without it, or in a menu that lacks it, they start on uiLang, or
+   *  else English, or else the menu's first language. */
   initialMenuLang?: string;
   /** Id of the source to select when the gallery opens (e.g. the one the user last accepted an
    *  image from). If that source is not installed, or cannot be used yet, the gallery opens on
@@ -94,6 +95,20 @@ export interface IImageGalleryProps {
   getLocalizations?: (
     strings: Record<string, string>
   ) => Promise<Record<string, string>>;
+}
+
+// The language a source first searches in. A source with a language menu finds nothing in a
+// language that its menu lacks, so it starts on one that the menu has.
+function startingLanguage(
+  provider: ISearchProvider,
+  uiLang: string,
+  initialMenuLang?: string
+): string {
+  const menu = provider.languages;
+  if (!menu) return uiLang;
+  return (
+    [initialMenuLang, uiLang, "en"].find((l) => l && menu.includes(l)) ?? menu[0]
+  );
 }
 
 function App(props: IImageGalleryProps) {
@@ -430,10 +445,11 @@ function App(props: IImageGalleryProps) {
                     <ImageSearch
                       key={selectedProvider.id}
                       provider={selectedProvider}
-                      lang={
-                        (selectedProvider.languages && props.initialMenuLang) ||
-                        uiLang
-                      }
+                      lang={startingLanguage(
+                        selectedProvider,
+                        uiLang,
+                        props.initialMenuLang
+                      )}
                       handleSelection={setSelectedImage}
                       selectedImageKey={selectedImage?.thumbnailUrl}
                       initialSearchTerm={searchTerm}

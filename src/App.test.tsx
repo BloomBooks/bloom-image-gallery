@@ -117,12 +117,15 @@ describe("App and the Bloom Library login", () => {
 
 describe("App and the search language", () => {
   let get: ReturnType<typeof vi.spyOn>;
+  // The languages in Art Of Reading's menu.
+  let menuLanguages: string[];
 
   beforeEach(() => {
+    menuLanguages = ["en", "fr"];
     get = vi.spyOn(axios, "get").mockImplementation(async (url) => {
       if (url.endsWith("/local-collections/collections")) {
         return {
-          data: { collections: ["Art Of Reading"], languages: ["en", "fr"] },
+          data: { collections: ["Art Of Reading"], languages: menuLanguages },
         };
       }
       if (url.includes("/gateway/pixabay")) {
@@ -153,6 +156,28 @@ describe("App and the search language", () => {
     const withMenu = await languageSearched("/local-collections/search");
     return { withoutMenu, withMenu };
   }
+
+  // The menu offers only en and fr.
+  it.each([
+    { uiLang: "de", initialMenuLang: undefined, withMenu: "en" },
+    { uiLang: "fr", initialMenuLang: "de", withMenu: "fr" },
+  ])(
+    "starts a menu on $withMenu when the UI language is $uiLang and the menu choice is $initialMenuLang",
+    async ({ uiLang, initialMenuLang, withMenu }) => {
+      expect(await languagesSearched({ uiLang, initialMenuLang })).toEqual({
+        withoutMenu: uiLang,
+        withMenu,
+      });
+    },
+  );
+
+  it("starts a menu on its first language when it has neither the UI language nor English", async () => {
+    menuLanguages = ["es", "pt"];
+    expect(await languagesSearched({ uiLang: "de" })).toEqual({
+      withoutMenu: "de",
+      withMenu: "es",
+    });
+  });
 
   it("uses the language last chosen in a menu only for a source that has one", async () => {
     expect(
