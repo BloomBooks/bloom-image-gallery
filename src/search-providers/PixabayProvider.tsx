@@ -131,7 +131,13 @@ export class Pixabay implements ISearchProvider {
     try {
       const response = await axios.get<PixabayResponse>(
         pixabayRequestUrl(
-          { q: searchTerm, page: `${pageZeroIndexed + 1}` },
+          {
+            q: searchTerm,
+            page: `${pageZeroIndexed + 1}`,
+            // We need not check that Pixabay supports the language: the gateway replaces an
+            // unsupported one with English, and Pixabay itself still returns results.
+            lang: language,
+          },
           this.gatewayBaseUrl
         )
       );

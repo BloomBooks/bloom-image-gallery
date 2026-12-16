@@ -99,6 +99,14 @@ describe("Pixabay search", () => {
     expect(url.searchParams.get("safesearch")).toBe("true");
   });
 
+  it.each([
+    ["through the gateway", undefined],
+    ["with the user's own key", "my-key"],
+  ])("searches in the given language %s", async (_route, key) => {
+    await newPixabay(key).search("pied", 0, "fr");
+    expect(requestedUrl(get).searchParams.get("lang")).toBe("fr");
+  });
+
   it("goes back to the gateway when the user clears their key", async () => {
     const pixabay = newPixabay("my-key");
     localStorage.setItem("pixabayApiKey", "");
