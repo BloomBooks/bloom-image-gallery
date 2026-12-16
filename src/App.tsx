@@ -43,8 +43,14 @@ export interface IImageGalleryProps {
    *  "/local-collections/..."). When provided the gallery enumerates all installed
    *  collections under that URL and creates one provider entry per collection. */
   localCollectionsBaseUrl?: string;
-  /** BCP 47 language tag for search queries (e.g. "en", "fr"). Defaults to "en". */
-  lang?: string;
+  /** BCP 47 tag (e.g. "en", "zh-CN") of the host's UI language. Sources that can search in a
+   *  given language search in this one, unless the user chooses another in the source's language
+   *  menu. Defaults to "en". */
+  uiLang?: string;
+  /** The language the user last chose in a source's language menu (see onLanguageChange), for
+   *  those menus to start on. Without it, or in a menu that lacks it, they start on uiLang, or
+   *  else English, or else the menu's first language. */
+  initialMenuLang?: string;
   /** Id of the source to select when the gallery opens (e.g. the one the user last accepted an
    *  image from). If that source is not installed, or cannot be used yet, the gallery opens on
    *  its usual first source instead. */
@@ -69,7 +75,8 @@ export interface IImageGalleryProps {
    *  refuses a search because the user is not signed in to Bloom. The host starts its login
    *  and, once it succeeds, passes a new bloomLogin. Without it, the gallery shows no button. */
   onBloomLibraryLogin?: () => void;
-  /** Called when the user changes the search language; host should persist the new value. */
+  /** Called when the user chooses a language in a source's language menu; host should persist it,
+   *  and pass it as initialMenuLang next time. */
   onLanguageChange?: (lang: string) => void;
   /** Called once per search (not per page of results) with the term, the provider it went to,
    *  and how many images came back. Lets the host record what people look for and, together
@@ -90,7 +97,23 @@ export interface IImageGalleryProps {
   ) => Promise<Record<string, string>>;
 }
 
+// The language a source first searches in. A source with a language menu finds nothing in a
+// language that its menu lacks, so it starts on one that the menu has.
+function startingLanguage(
+  provider: ISearchProvider,
+  uiLang: string,
+  initialMenuLang?: string
+): string {
+  const menu = provider.languages;
+  if (!menu) return uiLang;
+  return (
+    [initialMenuLang, uiLang, "en"].find((l) => l && menu.includes(l)) ?? menu[0]
+  );
+}
+
 function App(props: IImageGalleryProps) {
+  // Sources know languages by their codes alone, with no region.
+  const uiLang = (props.uiLang || "en").split(/[-_]/)[0];
   const [imageProviders, setImageProviders] = useState<ISearchProvider[]>([]);
 
   const addToImageProviders = (provider: ISearchProvider) => {
@@ -422,7 +445,11 @@ function App(props: IImageGalleryProps) {
                     <ImageSearch
                       key={selectedProvider.id}
                       provider={selectedProvider}
-                      lang={props.lang ?? "en"}
+                      lang={startingLanguage(
+                        selectedProvider,
+                        uiLang,
+                        props.initialMenuLang
+                      )}
                       handleSelection={setSelectedImage}
                       selectedImageKey={selectedImage?.thumbnailUrl}
                       initialSearchTerm={searchTerm}

@@ -63,27 +63,6 @@ export class ArtOfReadingProvider implements ISearchProvider {
     this.collectionCredits = collectionCredits || undefined;
   }
 
-  public async checkReadiness() {
-    try {
-      const response = await axios.get(
-        `${this.baseUrl}/local-collections/collections`
-      );
-      const collections: (string | { name: string })[] = response.data.collections;
-      const found = collections.some(
-        (c) => (typeof c === "string" ? c : c.name) === this.collection
-      );
-      if (found) {
-        this.isReady = true;
-        // The server reports which keyword languages the collection's index
-        // provides. Fall back to English if it doesn't say.
-        this.languages = response.data.languages ?? ["en"];
-      }
-    } catch {
-      // Server not available (e.g. running without the dev server); leave the
-      // provider not-ready.
-    }
-    return this;
-  }
   public async search(
     searchTerm: string,
     pageZeroIndexed: number,

@@ -35,7 +35,12 @@ export class LocalCollectionRoutes extends CommonRoutesConfig {
                 }
               });
             });
-            const result = { collections: entries, languages: ["en", "es"] };
+            const result = {
+              collections: entries.map((name) => ({
+                name,
+                languages: ["en", "es"], // all that storeIndex reads
+              })),
+            };
             res.status(200).send(result);
           }
         });
