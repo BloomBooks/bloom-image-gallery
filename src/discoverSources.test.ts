@@ -5,12 +5,14 @@ import { ISearchProvider } from "./search-providers/imageProvider";
 
 // Makes the host's list of local collections arrive only when the test says so, the way a slow
 // answer does in Bloom.
-function holdCollectionsList(): (collections: string[]) => void {
+function holdCollectionsList(): (
+  collections: (string | { name: string; languages: string[] })[],
+) => void {
   let answer: (value: unknown) => void = () => {};
   vi.spyOn(axios, "get").mockImplementation(
     () => new Promise((resolve) => (answer = resolve)),
   );
-  return (collections) => answer({ data: { collections, languages: ["en"] } });
+  return (collections) => answer({ data: { collections } });
 }
 
 function startDiscovery(options: {
@@ -75,6 +77,23 @@ describe("discoverSources", () => {
     await finished;
 
     expect(opened.map((p) => p.id)).toEqual(["art-of-reading"]);
+  });
+
+  it("gives each local collection its own languages", async () => {
+    const answerCollectionsList = holdCollectionsList();
+    const { added, finished } = startDiscovery({ userHasChosen: () => false });
+
+    answerCollectionsList([
+      { name: "Afghan Children Read", languages: ["ps", "prs", "en"] },
+      { name: "Art Of Reading", languages: ["en", "id", "fr"] },
+    ]);
+    await finished;
+
+    expect(added.map((p) => [p.label, p.languages])).toEqual([
+      ["Pixabay", undefined],
+      ["Afghan Children Read", ["ps", "prs", "en"]],
+      ["Art Of Reading", ["en", "id", "fr"]],
+    ]);
   });
 
   // BL-17350: Open File's answer came back before the list of local collections, and the

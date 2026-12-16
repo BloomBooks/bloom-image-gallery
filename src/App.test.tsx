@@ -125,7 +125,9 @@ describe("App and the search language", () => {
     get = vi.spyOn(axios, "get").mockImplementation(async (url) => {
       if (url.endsWith("/local-collections/collections")) {
         return {
-          data: { collections: ["Art Of Reading"], languages: menuLanguages },
+          data: {
+            collections: [{ name: "Art Of Reading", languages: menuLanguages }],
+          },
         };
       }
       if (url.includes("/gateway/pixabay")) {

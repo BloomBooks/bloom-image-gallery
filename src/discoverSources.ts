@@ -57,17 +57,20 @@ export async function discoverSources(
       name: string;
       licenseUrl?: string;
       credits?: string;
-    };
-    const { collections, languages } = response.data as {
-      // The server returns objects {name, licenseUrl, credits}; accept plain strings
-      // too for backward compatibility with older dev servers.
-      collections: (CollectionMeta | string)[];
+      // The languages that the collection has keywords in.
       languages?: string[];
     };
+    const { collections } = response.data as {
+      // Plain strings are accepted too, for backward compatibility with older dev servers.
+      collections: (CollectionMeta | string)[];
+    };
     for (const item of collections) {
-      const name = typeof item === "string" ? item : item.name;
-      const licenseUrl = typeof item === "object" ? item.licenseUrl : undefined;
-      const credits = typeof item === "object" ? item.credits : undefined;
+      const {
+        name,
+        licenseUrl,
+        credits,
+        languages = ["en"],
+      }: CollectionMeta = typeof item === "string" ? { name: item } : item;
       const provider = new ArtOfReadingProvider(
         name,
         collectionsBaseUrl,
@@ -75,7 +78,7 @@ export async function discoverSources(
         credits,
       );
       provider.isReady = true;
-      provider.languages = languages ?? ["en"];
+      provider.languages = languages;
       found(provider);
     }
   } catch {
