@@ -3,10 +3,12 @@ import axios from "axios";
 import { discoverSources } from "./discoverSources";
 import { ISearchProvider } from "./search-providers/imageProvider";
 
+const artOfReading = { name: "Art Of Reading", languages: ["en", "id", "fr"] };
+
 // Makes the host's list of local collections arrive only when the test says so, the way a slow
 // answer does in Bloom.
 function holdCollectionsList(): (
-  collections: (string | { name: string; languages: string[] })[],
+  collections: { name: string; languages: string[] }[],
 ) => void {
   let answer: (value: unknown) => void = () => {};
   vi.spyOn(axios, "get").mockImplementation(
@@ -44,7 +46,7 @@ describe("discoverSources", () => {
     });
 
     expect(opened).toEqual([]);
-    answerCollectionsList(["Art Of Reading"]);
+    answerCollectionsList([artOfReading]);
     await finished;
 
     expect(added.map((p) => p.id)).toEqual(["pixabay", "art-of-reading"]);
@@ -60,7 +62,7 @@ describe("discoverSources", () => {
       userHasChosen: () => false,
     });
 
-    answerCollectionsList(["Art Of Reading"]);
+    answerCollectionsList([artOfReading]);
     await finished;
 
     expect(opened.map((p) => p.id)).toEqual(["pixabay"]);
@@ -73,7 +75,7 @@ describe("discoverSources", () => {
       userHasChosen: () => false,
     });
 
-    answerCollectionsList(["Art Of Reading"]);
+    answerCollectionsList([artOfReading]);
     await finished;
 
     expect(opened.map((p) => p.id)).toEqual(["art-of-reading"]);
@@ -85,7 +87,7 @@ describe("discoverSources", () => {
 
     answerCollectionsList([
       { name: "Afghan Children Read", languages: ["ps", "prs", "en"] },
-      { name: "Art Of Reading", languages: ["en", "id", "fr"] },
+      artOfReading,
     ]);
     await finished;
 
@@ -107,7 +109,7 @@ describe("discoverSources", () => {
     });
 
     userHasChosen = true;
-    answerCollectionsList(["Art Of Reading"]);
+    answerCollectionsList([artOfReading]);
     await finished;
 
     expect(opened).toEqual([]);

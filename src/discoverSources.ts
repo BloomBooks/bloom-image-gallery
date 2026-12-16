@@ -53,24 +53,16 @@ export async function discoverSources(
     const response = await axios.get(
       `${collectionsBaseUrl}/local-collections/collections`,
     );
-    type CollectionMeta = {
-      name: string;
-      licenseUrl?: string;
-      credits?: string;
-      // The languages that the collection has keywords in.
-      languages?: string[];
-    };
     const { collections } = response.data as {
-      // Plain strings are accepted too, for backward compatibility with older dev servers.
-      collections: (CollectionMeta | string)[];
+      collections: {
+        name: string;
+        licenseUrl?: string;
+        credits?: string;
+        // The languages that the collection has keywords in.
+        languages: string[];
+      }[];
     };
-    for (const item of collections) {
-      const {
-        name,
-        licenseUrl,
-        credits,
-        languages = ["en"],
-      }: CollectionMeta = typeof item === "string" ? { name: item } : item;
+    for (const { name, licenseUrl, credits, languages } of collections) {
       const provider = new ArtOfReadingProvider(
         name,
         collectionsBaseUrl,
